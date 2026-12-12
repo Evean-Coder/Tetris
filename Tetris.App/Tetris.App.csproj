@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>game.ico</ApplicationIcon>
+    <Product>俄罗斯方块</Product>
+    <Title>俄罗斯方块</Title>
+    <AssemblyName>俄罗斯方块</AssemblyName>
+    <RootNamespace>Tetris.App</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/korobeiniki-soft-8bit.wav" LogicalName="Tetris.App.Assets.Korobeiniki.wav" />
+    <None Update="Assets/CC0-1.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup><ProjectReference Include="../Tetris.Core/Tetris.Core.csproj" /></ItemGroup>
+</Project>
