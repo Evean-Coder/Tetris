@@ -1,145 +1,172 @@
-using System.Media;
+using System.Runtime.InteropServices;
+using static Tetris.App.WaveOut;
+using Tetris.Core;
 
 namespace Tetris.App;
 
-// 按需合成并缓存事件音效，声音播放失败时关闭音效以保持游戏可用。
-
 internal enum Cue
 {
-    Select, Confirm, Start, Shift, Rotate, SoftDrop, HardDrop, Land,
-    Single, Double, Triple, Four, Pause, Resume, End
+    Select, Confirm, Start, Shift, Rotate, SoftDrop, HardDrop, Land, CpuLand, Blocked,
+    Single, Double, Triple, Four, Attack, LevelUp, Pause, Resume, End
 }
 
+// 界面只提交事件。音频线程把不同事件叠在同一条 PCM 流中，不打断仍在衰减的声音。
 internal sealed class SoundEffects : IDisposable
 {
-    // 同一落块可能同时消行、攻击和升级。将其合成为一段，避免 SoundPlayer 互相打断。
-    private readonly record struct Clip(Cue Cue, bool Attack, bool LevelUp);
-    private readonly Dictionary<Clip, SoundPlayer> clips = new();
-    private long quietUntil, nextRepeat;
-    private int priority;
-    public bool Enabled { get; private set; } = true;
+    private sealed class Voice(short[] samples, int delay)
+    {
+        public readonly short[] Samples = samples;
+        public int Position = -delay;
+    }
+
+    private readonly List<Voice> voices = new(32);
+    private readonly AutoResetEvent wake = new(false);
+    private readonly Thread worker;
+    private volatile bool stopping, failed;
+    private bool enabled = true;
+    private long nextCpuLand;
+    public bool Enabled => enabled && !failed && !stopping;
+
+    public SoundEffects()
+    {
+        worker = new Thread(Output) { IsBackground = true, Name = "Game audio" };
+        worker.Start();
+    }
 
     public void Toggle()
     {
-        Enabled = !Enabled;
-        quietUntil = nextRepeat = 0;
+        enabled = !enabled;
         if (Enabled) Play(Cue.Confirm);
-        else foreach (var clip in clips.Values) clip.Stop();
+        else lock (voices) voices.Clear();
     }
 
-    public void Movement(Tetris.Core.Move move)
+    public void Movement(Move move, bool repeating)
     {
-        if (move == Tetris.Core.Move.Drop) return;
+        if (move == Move.Drop) return;
         Play(move switch
         {
-            Tetris.Core.Move.Rotate => Cue.Rotate,
-            Tetris.Core.Move.Down => Cue.SoftDrop,
+            Move.Rotate => Cue.Rotate,
+            Move.Down => Cue.SoftDrop,
             _ => Cue.Shift
-        });
+        }, repeating);
     }
 
     public void Clear(int before, int after, bool attack)
     {
+        // 留出冲击音的起音时间，再依次引入旋律、攻击低鼓和升级和弦。
         var cue = (after - before) switch
         {
             1 => Cue.Single, 2 => Cue.Double, 3 => Cue.Triple, _ => Cue.Four
         };
-        Play(cue, attack, after / 10 > before / 10);
+        Play(cue, delayMs: 42);
+        if (attack) Play(Cue.Attack, delayMs: 105);
+        if (after / 10 > before / 10) Play(Cue.LevelUp, delayMs: 255);
     }
 
-    public void Play(Cue cue, bool attack = false, bool levelUp = false)
+    public void Play(Cue cue, bool repeating = false, int delayMs = 0)
     {
         if (!Enabled) return;
-        long now = Environment.TickCount64;
-        // 按住方向键时限制提示频率。普通操作不能截断消行和升级旋律。
-        bool repeat = cue is Cue.Shift or Cue.SoftDrop or Cue.Select;
-        int rank = cue switch
+        // 只给高速观战的电脑落地限频，玩家按键无共享冷却时间。
+        if (cue == Cue.CpuLand)
         {
-            Cue.Pause or Cue.Resume or Cue.End or Cue.Start or Cue.Confirm => 5,
-            Cue.Single or Cue.Double or Cue.Triple or Cue.Four => levelUp ? 4 : 3,
-            Cue.Land or Cue.HardDrop => 2,
-            _ => 1
-        };
-        if ((repeat && now < nextRepeat) || (rank < priority && now < quietUntil)) return;
+            long now = Environment.TickCount64;
+            if (now < nextCpuLand) return;
+            nextCpuLand = now + 140;
+        }
+        var samples = SoundBank.Get(cue, repeating);
+        lock (voices)
+        {
+            if (voices.Count == 32) voices.RemoveAt(0);
+            voices.Add(new Voice(samples, delayMs * SoundBank.Rate / 1000));
+        }
+        wake.Set();
+    }
+
+    // 约 10 毫秒一块。用整数累加，再平滑限制叠加峰值，避免削波失真。
+    private bool Mix(short[] output, int[] sum)
+    {
+        Array.Clear(sum);
+        lock (voices)
+        {
+            if (voices.Count == 0) return false;
+            for (int v = voices.Count - 1; v >= 0; v--)
+            {
+                var voice = voices[v];
+                for (int i = 0; i < sum.Length && voice.Position < voice.Samples.Length; i++, voice.Position++)
+                    if (voice.Position >= 0) sum[i] += voice.Samples[voice.Position];
+                if (voice.Position >= voice.Samples.Length) voices.RemoveAt(v);
+            }
+        }
+        for (int i = 0; i < sum.Length; i++)
+            output[i] = (short)(sum[i] / (1 + Math.Abs(sum[i]) / 32000.0));
+        return true;
+    }
+
+    private static void Check(uint status)
+    {
+        if (status != 0) throw new ExternalException("waveOut", (int)status);
+    }
+
+    private void Output()
+    {
+        const int frames = 220, bytes = frames * 2;
+        var output = new short[frames];
+        var sum = new int[frames];
+        var headers = new IntPtr[3];
+        uint size = (uint)Marshal.SizeOf<WaveHeader>();
+        int prepared = 0;
+        IntPtr device = IntPtr.Zero;
         try
         {
-            var key = new Clip(cue, attack, levelUp);
-            if (!clips.TryGetValue(key, out var clip))
+            var format = new WaveFormat { Tag = 1, Channels = 1, SamplesPerSecond = SoundBank.Rate,
+                BytesPerSecond = SoundBank.Rate * 2, BlockAlign = 2, BitsPerSample = 16 };
+            // CALLBACK_EVENT 在缓冲区归还时唤醒线程；没有声音时不轮询。
+            Check(waveOutOpen(out device, uint.MaxValue, ref format,
+                wake.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, 0x50000));
+            for (int i = 0; i < headers.Length; i++)
             {
-                clips[key] = clip = new SoundPlayer(Synthesize(key));
-                clip.Load();
+                var pointer = headers[i] = Marshal.AllocHGlobal((int)size + bytes);
+                Marshal.StructureToPtr(new WaveHeader { Data = pointer + (int)size, Length = bytes }, pointer, false);
+                Check(waveOutPrepareHeader(device, pointer, size));
+                prepared++;
             }
-            clip.Play();
-            priority = rank;
-            quietUntil = now + (clip.Stream!.Length - 44) * 1000 / 44100;
-            if (repeat) nextRepeat = now + 85;
+            int next = 0;
+            while (!stopping)
+            {
+                var pointer = headers[next];
+                // WHDR_INQUEUE 表示驱动仍在使用这块内存，不能覆盖。
+                if ((Marshal.PtrToStructure<WaveHeader>(pointer).Flags & 16) != 0 || !Mix(output, sum))
+                {
+                    wake.WaitOne();
+                    continue;
+                }
+                Marshal.Copy(output, 0, pointer + (int)size, frames);
+                Check(waveOutWrite(device, pointer, size));
+                next = (next + 1) % headers.Length;
+            }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is ExternalException or DllNotFoundException or EntryPointNotFoundException)
         {
-            Enabled = false;
+            failed = true;
+        }
+        finally
+        {
+            if (device != IntPtr.Zero)
+            {
+                waveOutReset(device);
+                for (int i = 0; i < prepared; i++) waveOutUnprepareHeader(device, headers[i], size);
+                waveOutClose(device);
+            }
+            foreach (var pointer in headers) Marshal.FreeHGlobal(pointer);
         }
     }
 
-    // 每组参数依次为音高序列、单音毫秒数和振幅。频繁的移动音更短、更轻。
-    private static MemoryStream Synthesize(Clip key)
-    {
-        (int[] notes, int milliseconds, int volume) = key.Cue switch
-        {
-            Cue.Select => (new[] { 660 }, 35, 2600),
-            Cue.Confirm => (new[] { 523, 784 }, 42, 3600),
-            Cue.Start => (new[] { 392, 523, 784 }, 57, 4100),
-            Cue.Shift => (new[] { 330 }, 26, 2000),
-            Cue.Rotate => (new[] { 494, 740 }, 32, 3000),
-            Cue.SoftDrop => (new[] { 247, 196 }, 19, 1900),
-            Cue.HardDrop => (new[] { 392, 247, 147, 82 }, 24, 4600),
-            Cue.Land => (new[] { 165, 110 }, 38, 3700),
-            Cue.Single => (new[] { 659, 988 }, 65, 4200),
-            Cue.Double => (new[] { 523, 659, 1047 }, 63, 4300),
-            Cue.Triple => (new[] { 523, 659, 784, 1175 }, 60, 4400),
-            Cue.Four => (new[] { 523, 659, 784, 1047, 1319, 1568 }, 58, 4500),
-            Cue.Pause => (new[] { 659, 440 }, 72, 3600),
-            Cue.Resume => (new[] { 440, 659 }, 72, 3600),
-            _ => (new[] { 440, 370, 294, 220 }, 110, 4400)
-        };
-        if (key.Attack) notes = [.. notes, 196, 98];
-        if (key.LevelUp) notes = [.. notes, 784, 988, 1175, 1568];
-        const int rate = 22050;
-        int samples = rate * milliseconds / 1000;
-        int bytes = notes.Length * samples * 2;
-        var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream, System.Text.Encoding.ASCII, true);
-        writer.Write("RIFF"u8);
-        writer.Write(36 + bytes);
-        writer.Write("WAVEfmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write((short)1);
-        writer.Write(rate);
-        writer.Write(rate * 2);
-        writer.Write((short)2);
-        writer.Write((short)16);
-        writer.Write("data"u8);
-        writer.Write(bytes);
-        foreach (int frequency in notes)
-            for (int i = 0; i < samples; i++)
-            {
-                double phase = 2 * Math.PI * frequency * i / rate;
-                double envelope = Math.Min(1, i / 50.0) * (1 - (double)i / samples);
-                writer.Write((short)(volume * envelope * (Math.Sin(phase) + .23 * Math.Sin(2 * phase))));
-            }
-        stream.Position = 0;
-        return stream;
-    }
-
-    // 释放所有缓存播放器，使关闭窗口后不再持有音频资源。
     public void Dispose()
     {
-        foreach (var clip in clips.Values)
-        {
-            var stream = clip.Stream;
-            clip.Dispose();
-            stream?.Dispose();
-        }
-        clips.Clear();
+        if (stopping) return;
+        stopping = true;
+        wake.Set();
+        worker.Join();
+        wake.Dispose();
     }
 }

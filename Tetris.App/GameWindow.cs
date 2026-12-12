@@ -226,7 +226,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     }
 
     // 将两套键位映射到玩家动作，联机模式只上传本机玩家的输入。
-    private void HandleMove(Keys key)
+    private void HandleMove(Keys key, bool repeating = false)
     {
         bool local = match.Mode == GameMode.Local;
         int side = local && key is (Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Enter) ? 1 : 0;
@@ -245,10 +245,10 @@ public sealed partial class GameWindow : Form, IMessageFilter
         {
             // 联机按本机输入即时反馈，落地和消行则等待房主的棋盘快照。
             room?.Play(move.Value, clock.ElapsedMilliseconds);
-            sounds.Movement(move.Value);
+            sounds.Movement(move.Value, repeating);
             if (move == ActionKey.Drop) pendingHardDrop = true;
         }
-        else Play(side, move.Value);
+        else Play(side, move.Value, repeating: repeating);
     }
 
     // 周期检查存档、网络、长按和重力。按截止时刻执行，避免每帧速度不同。
@@ -267,7 +267,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 if ((key is Keys.Left or Keys.Right && held.ContainsKey(Keys.Left) && held.ContainsKey(Keys.Right)) ||
                     (key is Keys.A or Keys.D && held.ContainsKey(Keys.A) && held.ContainsKey(Keys.D))) continue;
                 held[key] = now + (key is Keys.S or Keys.Down ? 44 : 63);
-                HandleMove(key);
+                HandleMove(key, repeating: true);
             }
 
             for (int i = 0; !Online && i < match.Count && !match.IsOver; i++)
@@ -289,11 +289,16 @@ public sealed partial class GameWindow : Form, IMessageFilter
     }
 
     // 执行离线动作并触发消行、受击、音效和高分更新，规则本身由核心模块处理。
-    private void Play(int side, ActionKey move, bool gravity = false)
+    private void Play(int side, ActionKey move, bool gravity = false, bool repeating = false)
     {
         var board = match[side];
         int lines = board.Lines, locked = board.PiecesLocked, sent = match.Sent(side);
-        if (!match.Apply(side, move)) return;
+        if (!match.Apply(side, move))
+        {
+            // 手动撞墙或旋转受阻只反馈一次，长按到边界时不连续敲击。
+            if (!repeating && !gravity && !match.IsCpu(side)) sounds.Play(Cue.Blocked);
+            return;
+        }
         long now = clock.ElapsedMilliseconds;
         if (match.Sent(side) > sent)
         {
@@ -305,6 +310,8 @@ public sealed partial class GameWindow : Form, IMessageFilter
         if (board.PiecesLocked > locked)
         {
             fallAt[side] = now + board.FallMilliseconds;
+            // 落地与消行是两个事件，同一次硬降可以同时触发。
+            sounds.Play(match.IsCpu(side) ? Cue.CpuLand : move == ActionKey.Drop ? Cue.HardDrop : Cue.Land);
             if (board.Lines > lines)
             {
                 justCleared[side] = board.Lines - lines;
@@ -313,10 +320,9 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 var result = match.IsCpu(side) ? new HighScores(0, board.Score) : new HighScores(board.Score, 0);
                 UpdateBest(result, now);
             }
-            else if (!match.IsCpu(side)) sounds.Play(move == ActionKey.Drop ? Cue.HardDrop : Cue.Land);
         }
         // 自动重力和电脑搜索不发按键音，观战加速时也不会连续鸣响。
-        else if (!gravity && !match.IsCpu(side)) sounds.Movement(move);
+        else if (!gravity && !match.IsCpu(side)) sounds.Movement(move, repeating);
         if (match.IsOver)
         {
             CancelSearch();

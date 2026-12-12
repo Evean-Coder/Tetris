@@ -1,9 +1,10 @@
+using static Tetris.App.WaveOut;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 namespace Tetris.App;
 
-// 使用独立 waveOut 设备播放 BGM。SoundPlayer 的音效不会覆盖这条音乐流。
+// 使用独立 waveOut 设备播放 BGM。独立混音的短音效不会覆盖这条音乐流。
 internal sealed class BackgroundMusic : IDisposable
 {
     private const string Resource = "Tetris.App.Assets.Korobeiniki.wav";
@@ -143,33 +144,4 @@ internal sealed class BackgroundMusic : IDisposable
         disposed = true;
         Release();
     }
-
-    [StructLayout(LayoutKind.Sequential, Pack = 2)]
-    private struct WaveFormat
-    {
-        public ushort Tag, Channels;
-        public uint SamplesPerSecond, BytesPerSecond;
-        public ushort BlockAlign, BitsPerSample, ExtraSize;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WaveHeader
-    {
-        public IntPtr Data;
-        public uint Length, Recorded;
-        public UIntPtr User;
-        public uint Flags, Loops;
-        public IntPtr Next;
-        public UIntPtr Reserved;
-    }
-
-    [DllImport("winmm.dll")] private static extern uint waveOutOpen(out IntPtr device, uint id, ref WaveFormat format, IntPtr callback, IntPtr instance, uint flags);
-    [DllImport("winmm.dll")] private static extern uint waveOutPrepareHeader(IntPtr device, IntPtr header, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveOutWrite(IntPtr device, IntPtr header, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveOutPause(IntPtr device);
-    [DllImport("winmm.dll")] private static extern uint waveOutRestart(IntPtr device);
-    [DllImport("winmm.dll")] private static extern uint waveOutSetVolume(IntPtr device, uint volume);
-    [DllImport("winmm.dll")] private static extern uint waveOutReset(IntPtr device);
-    [DllImport("winmm.dll")] private static extern uint waveOutUnprepareHeader(IntPtr device, IntPtr header, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveOutClose(IntPtr device);
 }

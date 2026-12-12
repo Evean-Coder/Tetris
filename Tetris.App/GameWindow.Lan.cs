@@ -175,10 +175,10 @@ public sealed partial class GameWindow
                 sounds.Clear(lastLines[side], board.Lines, match.Sent(side) > lastSent[side]);
                 if (side == 0) UpdateBest(new HighScores(board.Score, 0), now);
             }
-            // 硬降和自然落地共用一次锁定反馈，消行时优先播放消行旋律。
+            // 用房主确认的锁定次数触发落地，即使同一帧消行也保留冲击音。
             if (side == 0 && board.PiecesLocked > lastLocked[side])
             {
-                if (board.Lines == lastLines[side]) sounds.Play(pendingHardDrop ? Cue.HardDrop : Cue.Land);
+                sounds.Play(pendingHardDrop ? Cue.HardDrop : Cue.Land);
                 pendingHardDrop = false;
             }
             lastLines[side] = board.Lines;
