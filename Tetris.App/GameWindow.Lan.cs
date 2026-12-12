@@ -18,7 +18,7 @@ public sealed partial class GameWindow
     private int shownRound;
     private LanPhase? shownPhase;
     private readonly int[] lastLines = new int[2], lastSent = new int[2], lastLocked = new int[2];
-    private bool wasOver, wasPaused;
+    private bool wasOver, wasPaused, pendingHardDrop;
     private bool Online => !menu && match.Mode == GameMode.Lan;
     private bool InLobby => Online && room?.Phase != LanPhase.Playing;
 
@@ -48,7 +48,7 @@ public sealed partial class GameWindow
         room = null;
         shownPhase = null;
         shownRound = 0;
-        wasPaused = wasOver = false;
+        pendingHardDrop = wasPaused = wasOver = false;
         Array.Clear(lastLines);
         Array.Clear(lastSent);
         Array.Clear(lastLocked);
@@ -144,6 +144,9 @@ public sealed partial class GameWindow
         if (shownPhase != room.Phase || wasPaused != match.IsPaused || wasOver != match.IsOver)
         {
             ResetInput();
+            if (shownPhase == LanPhase.Playing && room.Phase == LanPhase.Playing &&
+                wasPaused != match.IsPaused && !match.IsOver)
+                sounds.Play(match.IsPaused ? Cue.Pause : Cue.Resume);
             shownPhase = room.Phase;
             wasPaused = match.IsPaused;
             wasOver = match.IsOver;
@@ -152,6 +155,7 @@ public sealed partial class GameWindow
         if (shownRound != room.Round)
         {
             shownRound = room.Round;
+            pendingHardDrop = false;
             Array.Clear(flashUntil);
             Array.Clear(hitUntil);
             Array.Clear(lastLines);
@@ -168,10 +172,15 @@ public sealed partial class GameWindow
             {
                 justCleared[side] = board.Lines - lastLines[side];
                 flashUntil[side] = now + 720;
-                sounds.Play(Cue.Clear);
+                sounds.Clear(lastLines[side], board.Lines, match.Sent(side) > lastSent[side]);
                 if (side == 0) UpdateBest(new HighScores(board.Score, 0), now);
             }
-            else if (side == 0 && board.PiecesLocked > lastLocked[side]) sounds.Play(Cue.Drop);
+            // 硬降和自然落地共用一次锁定反馈，消行时优先播放消行旋律。
+            if (side == 0 && board.PiecesLocked > lastLocked[side])
+            {
+                if (board.Lines == lastLines[side]) sounds.Play(pendingHardDrop ? Cue.HardDrop : Cue.Land);
+                pendingHardDrop = false;
+            }
             lastLines[side] = board.Lines;
             lastSent[side] = match.Sent(side);
             lastLocked[side] = board.PiecesLocked;

@@ -110,6 +110,9 @@ public sealed partial class GameWindow
     // 集中分派菜单、房间及游戏命令，使键盘和鼠标共用相同行为。
     private void Run(Command command)
     {
+        if (command is Command.Audio or Command.Music or Command.Full or Command.Host or
+            Command.Join or Command.Connect or Command.Ready or Command.Speed)
+            sounds.Play(Cue.Confirm);
         switch (command)
         {
             case Command.Audio: audioOpen = !audioOpen; selection = -1; break;

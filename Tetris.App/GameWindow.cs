@@ -131,7 +131,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
         CloseRoom();
         menu = true;
         ResetInput();
-        sounds.Play(Cue.Select);
+        sounds.Play(Cue.Confirm);
     }
 
     // 离线直接暂停，联机通过房主同步处理，随后释放所有长按键。
@@ -139,7 +139,11 @@ public sealed partial class GameWindow : Form, IMessageFilter
     {
         if (menu || match.IsOver || closeRequested) return;
         if (Online) room?.Pause(clock.ElapsedMilliseconds);
-        else match.TogglePause();
+        else
+        {
+            match.TogglePause();
+            sounds.Play(match.IsPaused ? Cue.Pause : Cue.Resume);
+        }
         ResetInput();
     }
 
@@ -237,7 +241,13 @@ public sealed partial class GameWindow : Form, IMessageFilter
             _ => null
         };
         if (!move.HasValue) return;
-        if (Online) room?.Play(move.Value, clock.ElapsedMilliseconds);
+        if (Online)
+        {
+            // 联机按本机输入即时反馈，落地和消行则等待房主的棋盘快照。
+            room?.Play(move.Value, clock.ElapsedMilliseconds);
+            sounds.Movement(move.Value);
+            if (move == ActionKey.Drop) pendingHardDrop = true;
+        }
         else Play(side, move.Value);
     }
 
@@ -266,7 +276,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 else if (now >= fallAt[i])
                 {
                     fallAt[i] = now + match[i].FallMilliseconds;
-                    Play(i, ActionKey.Down);
+                    Play(i, ActionKey.Down, gravity: true);
                 }
             }
         }
@@ -279,7 +289,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     }
 
     // 执行离线动作并触发消行、受击、音效和高分更新，规则本身由核心模块处理。
-    private void Play(int side, ActionKey move)
+    private void Play(int side, ActionKey move, bool gravity = false)
     {
         var board = match[side];
         int lines = board.Lines, locked = board.PiecesLocked, sent = match.Sent(side);
@@ -299,12 +309,14 @@ public sealed partial class GameWindow : Form, IMessageFilter
             {
                 justCleared[side] = board.Lines - lines;
                 flashUntil[side] = now + 720;
-                sounds.Play(Cue.Clear);
+                sounds.Clear(lines, board.Lines, match.Sent(side) > sent);
                 var result = match.IsCpu(side) ? new HighScores(0, board.Score) : new HighScores(board.Score, 0);
                 UpdateBest(result, now);
             }
-            else if (!match.IsCpu(side)) sounds.Play(Cue.Drop);
+            else if (!match.IsCpu(side)) sounds.Play(move == ActionKey.Drop ? Cue.HardDrop : Cue.Land);
         }
+        // 自动重力和电脑搜索不发按键音，观战加速时也不会连续鸣响。
+        else if (!gravity && !match.IsCpu(side)) sounds.Movement(move);
         if (match.IsOver)
         {
             CancelSearch();
