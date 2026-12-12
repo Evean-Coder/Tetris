@@ -18,9 +18,4 @@
 
 ## 游戏音效
 
-Kenney 发布的两套素材均使用 CC0 1.0 许可，原始来源如下。
-
-- [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds) 提供木块、木板和冲击声。
-- [Interface Sounds 1.0](https://kenney.nl/assets/interface-sounds) 提供滚动、开关、返回和拨弦声。
-
-本项目对采样进行了剪裁、变调、滤波、分层混合与音量调整。处理后的 19 个单声道 WAV 文件位于 Tetris.App/Assets/Sfx，随程序集嵌入。许可原文与背景音乐共用 CC0-1.0.txt。
+Tetris.App/Assets/Sfx 中的 19 个音效由程序离线合成，没有使用第三方音效采样。上面的 CC0 授权信息针对背景音乐。
