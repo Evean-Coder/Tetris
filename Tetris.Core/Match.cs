@@ -32,7 +32,7 @@ public sealed class Match
     }
 
     // 加入方总在左边看自己的棋盘。只有房主可以推进这局游戏。
-    internal static Match Mirror(BoardFrame host, BoardFrame guest)
+    public static Match Mirror(BoardFrame host, BoardFrame guest)
     {
         var view = new Match(GameMode.Lan, 1, guest.Restore(), host.Restore());
         view.sent[0] = guest.Sent;

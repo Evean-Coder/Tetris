@@ -52,7 +52,7 @@ public sealed partial class GameWindow
         }
         else DrawPairRow(0,0,Aqua);
 
-        if (match.Count == 2 && !watch && warning is null)
+        if (match.Count == 2 && !watch && records.Warning is null)
             Label(g, "一次消除 2 / 3 / 4 行，给对方增加 1 / 2 / 3 行垃圾",
                 viewWidth/2, viewHeight-26,17,Cream,true);
         if (match.IsPaused || match.IsOver)
@@ -88,7 +88,7 @@ public sealed partial class GameWindow
     private void DrawStrip(Graphics g, int side, int x, Color color)
     {
         var state = match[side];
-        long best = scores.Best(match.Mode, side);
+        long best = records.Scores.Best(match.Mode, side);
         Panel(g,new Rectangle(x,665,376,120),Slate,Frame);
         Label(g,"下一块",x+60,687,17,Lilac,true);
         var piece = new Piece(state.Next,0,0);
@@ -188,7 +188,7 @@ public sealed partial class GameWindow
         Panel(g,new Rectangle(x,287,width,327),Slate,Frame);
         Label(g,"得分",cx,315,17,Lilac,true);
         Label(g,$"0x{game.Score:X}",cx,352,game.Score>0xffffff ? 23 : 33,accent,true,true,true);
-        long best = scores.Best(match.Mode, side);
+        long best = records.Scores.Best(match.Mode, side);
         Label(g,Online && side == 1 ? $"落块  {game.PiecesLocked}" : $"最高  0x{best:X}",cx,389,16,Peach);
         Fill(g,x+20,418,width-40,1,Frame);
         Row("等级",game.Level,450);

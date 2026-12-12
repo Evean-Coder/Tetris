@@ -15,5 +15,8 @@
     <None Update="Assets/CC0-1.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup><ProjectReference Include="../Tetris.Core/Tetris.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tetris.Core/Tetris.Core.csproj" />
+    <ProjectReference Include="../Tetris.Runtime/Tetris.Runtime.csproj" />
+  </ItemGroup>
 </Project>

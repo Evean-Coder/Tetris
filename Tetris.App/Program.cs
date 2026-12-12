@@ -1,4 +1,4 @@
-using Tetris.Core;
+using Tetris.Runtime;
 
 namespace Tetris.App;
 

@@ -161,10 +161,10 @@ public sealed partial class GameWindow
         else DrawGame(g,now);
         DrawAudio(g);
         SmallButton(g, Command.Full, viewWidth-84, 24, 48, FormBorderStyle == FormBorderStyle.None ? "缩" : "全");
-        if (warning is not null)
+        if (records.Warning is not null)
         {
             Panel(g,new Rectangle(viewWidth/2-278,viewHeight-52,556,41),Hex(0x391e43),Peach);
-            Label(g,warning,viewWidth/2,viewHeight-33,17,Peach);
+            Label(g,records.Warning,viewWidth/2,viewHeight-33,17,Peach);
         }
     }
 
@@ -234,7 +234,7 @@ public sealed partial class GameWindow
         SmallButton(g,Command.Exit,36,24,84,"退出");
         Panel(g,new Rectangle(viewWidth-354,24,200,44),Hex(0x2b1d49),Hex(0x72527f));
         Label(g,"最高分",viewWidth-313,45,16,Peach,true);
-        Label(g,$"0x{scores.Manual:X}",viewWidth-221,45,21,Cream,true,true,true);
+        Label(g,$"0x{records.Scores.Manual:X}",viewWidth-221,45,21,Cream,true,true,true);
     }
 
     // 暂存绘图变换，为装饰方块单独平移和旋转，完成后恢复坐标系。

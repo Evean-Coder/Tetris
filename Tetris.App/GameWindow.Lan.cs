@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Tetris.Core;
+using Tetris.Runtime;
 
 namespace Tetris.App;
 
@@ -140,7 +141,6 @@ public sealed partial class GameWindow
             CloseRoom();
             return;
         }
-        match = room.Game;
         if (shownPhase != room.Phase || wasPaused != match.IsPaused || wasOver != match.IsOver)
         {
             ResetInput();
@@ -169,12 +169,7 @@ public sealed partial class GameWindow
             var board = match[side];
             if (match.Sent(side) > lastSent[side]) hitUntil[1-side] = now + 760;
             if (board.Lines > lastLines[side])
-            {
-                justCleared[side] = board.Lines - lastLines[side];
-                flashUntil[side] = now + 720;
-                sounds.Clear(lastLines[side], board.Lines, match.Sent(side) > lastSent[side]);
-                if (side == 0) UpdateBest(side, board.Score, now);
-            }
+                ShowClear(side, lastLines[side], match.Sent(side) > lastSent[side], now);
             // 用房主确认的锁定次数触发落地，即使同一帧消行也保留冲击音。
             if (side == 0 && board.PiecesLocked > lastLocked[side])
             {

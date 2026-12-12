@@ -71,12 +71,26 @@ dotnet run --project Tetris.App -c Release
 dotnet publish Tetris.App/Tetris.App.csproj -c Release -r win-x64 --self-contained false -o artifacts/win-x64
 ```
 
+## 软件架构
+
+运行游戏需要三个项目。依赖从界面指向运行层和规则层，规则层不引用其他项目。
+
+| 项目 | 负责的工作 | 主要入口 |
+| --- | --- | --- |
+| Tetris.Core | 棋盘碰撞、旋转、消行、攻击、AI 落点评估和高分归属 | [Match](Tetris.Core/Match.cs)、[HighScores](Tetris.Core/HighScores.cs) |
+| Tetris.Runtime | 离线重力与 AI 调度、TCP 房间、XML 存档和异步保存 | [LocalSession](Tetris.Runtime/LocalSession.cs)、[LanSession](Tetris.Runtime/LanSession.cs)、[ScoreTracker](Tetris.Runtime/ScoreTracker.cs) |
+| Tetris.App | 键鼠输入、WinForms 窗口、画面和声音 | [GameWindow](Tetris.App/GameWindow.cs) |
+
+以硬降为例，窗口把按键转换成 `Move.Drop`，由 `LocalSession` 调用 `Match.Apply`。规则层结算后，窗口收到 `TurnResult`，播放落地音并显示消行反馈。联机则由房主推进规则，加入方从已确认的快照更新画面。
+
+AI 在棋盘副本上搜索。受攻击或换局时，[AiTurn](Tetris.Runtime/AiTurn.cs) 会取消旧搜索并清空待执行动作。最高分由 `ScoreTracker` 合并和延迟保存，通过 `IScoreStore` 调用 [XML 存储实现](Tetris.Runtime/ScoreStore.cs)。关闭窗口时会等待已开始的保存并补写新记录。
+
 ## 代码导读
 
 - [GameState.cs](Tetris.Core/GameState.cs) 处理移动、旋转、落地、消行和计分。
 - [Match.cs](Tetris.Core/Match.cs) 管理双方棋盘、垃圾行和胜负判定。
 - [AutoPlayer.cs](Tetris.Core/AutoPlayer.cs) 搜索可达落点，并预看下一块来选择动作。
-- [LanSession.cs](Tetris.Core/LanSession.cs) 管理房间、同步对局并处理断线重连。
+- [LanSession.cs](Tetris.Runtime/LanSession.cs) 管理房间、同步对局并处理断线重连。
 - [GameWindow.cs](Tetris.App/GameWindow.cs) 接收键盘输入，驱动游戏循环和界面更新。
 
 ## 许可

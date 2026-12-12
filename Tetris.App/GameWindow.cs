@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Tetris.Core;
+using Tetris.Runtime;
 using ActionKey = Tetris.Core.Move;
 
 namespace Tetris.App;
@@ -8,54 +9,30 @@ namespace Tetris.App;
 
 public sealed partial class GameWindow : Form, IMessageFilter
 {
-    private readonly ScoreStore store;
+    private readonly ScoreTracker records;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly Dictionary<Keys, long> held = new();
-    private readonly long[] fallAt = new long[2];
     private readonly long[] flashUntil = new long[2];
     private readonly long[] hitUntil = new long[2];
     private readonly int[] justCleared = new int[2];
     private readonly SoundEffects sounds = new();
     private readonly BackgroundMusic music = new();
     private readonly Bitmap sunset = Sunset.Paint();
-    // 两侧独立计时与搜索，收到攻击时只废弃受击方的计划。
-    private sealed class AiTurn
-    {
-        public readonly Queue<ActionKey> Moves = new();
-        public long Due;
-        public Task<ActionKey[]>? Search;
-        public CancellationTokenSource? Cancellation;
-
-        public void Reset()
-        {
-            Cancellation?.Cancel();
-            Cancellation?.Dispose();
-            Cancellation = null;
-            if (Search is { } task)
-                _ = task.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-            Search = null;
-            Moves.Clear();
-        }
-    }
-    private readonly AiTurn[] bots = [new(), new()];
-    private Match match = new(GameMode.Solo, 1);
-    private bool menu = true, closing, closeRequested, dirty, retryLater;
+    private LocalSession localSession = new(new Match(GameMode.Solo, 1), 0);
+    private Match match => room?.Game ?? localSession.Game;
+    private bool menu = true, closing, closeRequested;
     private int selection = -1, speed = 1;
-    private HighScores scores;
-    private string? warning;
-    private long saveAt, lastFrame;
-    private Task? saving;
+    private long lastFrame;
     private Rectangle previousBounds;
     private FormWindowState previousState;
 
     private static readonly Keys[] RepeatKeys = [Keys.A, Keys.D, Keys.S, Keys.Left, Keys.Right, Keys.Down];
     private static readonly string[] Titles = ["单人挑战", "双人对战", "人机对战", "AI 观战", "局域网对战"];
 
-    public GameWindow(ScoreStore store)
+    public GameWindow(IScoreStore store)
     {
-        this.store = store;
-        (scores, warning) = store.Load();
+        records = new ScoreTracker(store);
         Text = "俄罗斯方块";
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
@@ -111,9 +88,10 @@ public sealed partial class GameWindow : Form, IMessageFilter
     // 取消旧搜索与联机房间，建立新状态，清空输入和上局视觉特效。
     private void StartGame(GameMode mode)
     {
-        CancelSearch();
+        localSession.Dispose();
         CloseRoom();
-        match = new Match(mode, Random.Shared.Next());
+        localSession = new LocalSession(new Match(mode, Random.Shared.Next()), clock.ElapsedMilliseconds);
+        localSession.Played += OnPlayed;
         if (mode == GameMode.Lan) OpenLan();
 
         menu = false;
@@ -127,7 +105,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     // 关闭联机与 AI 任务后返回菜单，防止后台继续推进旧对局。
     private void ReturnToMenu()
     {
-        CancelSearch();
+        localSession.CancelSearch();
         CloseRoom();
         menu = true;
         ResetInput();
@@ -155,10 +133,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
         selection = -1;
         hover = null;
         Cursor = Cursors.Default;
-        long now = clock.ElapsedMilliseconds;
-        for (int i = 0; i < match.Count; i++)
-            fallAt[i] = now + match[i].FallMilliseconds;
-        foreach (var bot in bots) bot.Due = now + 240;
+        if (!Online) localSession.ResetClock(clock.ElapsedMilliseconds);
         Invalidate();
     }
 
@@ -248,7 +223,8 @@ public sealed partial class GameWindow : Form, IMessageFilter
             sounds.Movement(move.Value, repeating);
             if (move == ActionKey.Drop) pendingHardDrop = true;
         }
-        else Play(side, move.Value, repeating: repeating);
+        else if (!localSession.Input(side, move.Value, clock.ElapsedMilliseconds, repeating) && !repeating)
+            sounds.Play(Cue.Blocked);
     }
 
     // 周期检查存档、网络、长按和重力。按截止时刻执行，避免每帧速度不同。
@@ -256,8 +232,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     {
         long now = clock.ElapsedMilliseconds;
         music.SetVolume(menu || InLobby ? .32f : match.IsPaused ? .08f : .22f);
-        if (dirty && saving is not { IsCompleted: false } && !retryLater && now >= saveAt)
-            saving = SaveAsync();
+        records.Tick(now);
         if (Online) TickLan(now);
         if (!menu && !InLobby && !match.IsPaused && !match.IsOver)
         {
@@ -270,15 +245,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 HandleMove(key, repeating: true);
             }
 
-            for (int i = 0; !Online && i < match.Count && !match.IsOver; i++)
-            {
-                if (match.IsCpu(i)) AdvanceAi(i, now);
-                else if (now >= fallAt[i])
-                {
-                    fallAt[i] = now + match[i].FallMilliseconds;
-                    Play(i, ActionKey.Down, gravity: true);
-                }
-            }
+            if (!Online) localSession.Tick(now, speed);
         }
         // 风景只需低频刷新，按键与消行会额外请求立即重绘。
         if (now - lastFrame >= 40 && WindowState != FormWindowState.Minimized)
@@ -288,114 +255,35 @@ public sealed partial class GameWindow : Form, IMessageFilter
         }
     }
 
-    // 执行离线动作并触发消行、受击、音效和高分更新，规则本身由核心模块处理。
-    private void Play(int side, ActionKey move, bool gravity = false, bool repeating = false)
+    // 规则和调度已在运行层完成，窗口只响应动作结果。
+    private void OnPlayed(TurnResult turn)
     {
+        int side = turn.Side;
         var board = match[side];
-        int lines = board.Lines, locked = board.PiecesLocked, sent = match.Sent(side);
-        if (!match.Apply(side, move))
+        if (turn.Attacked) hitUntil[1-side] = turn.Time + 760;
+        if (turn.Locked)
         {
-            // 手动撞墙或旋转受阻只反馈一次，长按到边界时不连续敲击。
-            if (!repeating && !gravity && !match.IsCpu(side)) sounds.Play(Cue.Blocked);
-            return;
+            sounds.Play(match.IsCpu(side) ? Cue.CpuLand : turn.Move == ActionKey.Drop ? Cue.HardDrop : Cue.Land);
+            if (board.Lines > turn.LinesBefore)
+                ShowClear(side, turn.LinesBefore, turn.Attacked, turn.Time);
         }
-        long now = clock.ElapsedMilliseconds;
-        if (match.Sent(side) > sent)
-        {
-            hitUntil[1-side] = now + 760;
-            // 垃圾行改变了地形，旧路径和仍在运行的旧搜索都要作废。
-            if (match.IsCpu(1-side)) bots[1-side].Reset();
-        }
-
-        if (board.PiecesLocked > locked)
-        {
-            fallAt[side] = now + board.FallMilliseconds;
-            // 落地与消行是两个事件，同一次硬降可以同时触发。
-            sounds.Play(match.IsCpu(side) ? Cue.CpuLand : move == ActionKey.Drop ? Cue.HardDrop : Cue.Land);
-            if (board.Lines > lines)
-            {
-                justCleared[side] = board.Lines - lines;
-                flashUntil[side] = now + 720;
-                sounds.Clear(lines, board.Lines, match.Sent(side) > sent);
-                UpdateBest(side, board.Score, now);
-            }
-        }
-        // 自动重力和电脑搜索不发按键音，观战加速时也不会连续鸣响。
-        else if (!gravity && !match.IsCpu(side)) sounds.Movement(move, repeating);
+        else if (!turn.Gravity && !match.IsCpu(side)) sounds.Movement(turn.Move, turn.Repeating);
         if (match.IsOver)
         {
-            CancelSearch();
             held.Clear();
             sounds.Play(Cue.End);
         }
         Invalidate();
     }
 
-    // 分步执行已规划路径，空闲时在后台搜索副本，避免界面被搜索阻塞。
-    private void AdvanceAi(int side, long now)
+    // 本地动作与联机快照共用消行反馈和成绩入口，远端玩家不写本机存档。
+    private void ShowClear(int side, int previous, bool attacked, long now)
     {
-        var bot = bots[side];
-        if (now < bot.Due) return;
-        if (bot.Moves.TryDequeue(out var next))
-        {
-            Play(side, next);
-            // 人机对局给真人留出反应时间，观战可随时改变演示速度。
-            int delay = match.Mode == GameMode.VersusAI
-                ? (next == ActionKey.Drop ? 610 : 105)
-                : (next == ActionKey.Drop ? 180 : 62);
-            bot.Due = now + delay / speed;
-        }
-        else if (bot.Search is null)
-        {
-            var snapshot = match[side].Copy();
-            bot.Cancellation = new CancellationTokenSource();
-            var token = bot.Cancellation.Token;
-            bool aggressive = match.Mode == GameMode.Spectate && side == 1;
-            bot.Search = Task.Run(() => AutoPlayer.Plan(snapshot, token, aggressive), token);
-        }
-        else if (bot.Search.IsCompleted)
-        {
-            if (bot.Search.IsCompletedSuccessfully)
-                foreach (var move in bot.Search.Result) bot.Moves.Enqueue(move);
-            else
-            {
-                _ = bot.Search.Exception;
-                bot.Moves.Enqueue(ActionKey.Drop);
-            }
-            bot.Search = null;
-            bot.Cancellation?.Dispose();
-            bot.Cancellation = null;
-        }
-    }
-
-    // 废弃双方 AI 计划，菜单切换和关窗后不能继续应用旧路径。
-    private void CancelSearch()
-    {
-        foreach (var bot in bots) bot.Reset();
-    }
-
-    // 只在记录提高时标记待保存，延迟写入以合并短时间内的多次更新。
-    private void UpdateBest(int side, long score, long now)
-    {
-        var updated = scores.Record(match.Mode, side, score);
-        if (scores == updated) return;
-        scores = updated;
-        if (!dirty) saveAt = now + 750;
-        dirty = true;
-        retryLater = false;
-    }
-
-    // 后台保存快照，完成后合并新成绩，防止保存期间获得的高分被旧值覆盖。
-    private async Task SaveAsync()
-    {
-        dirty = false;
-        var snapshot = scores;
-        var result = await Task.Run(() => store.Save(snapshot));
-        scores = scores.Merge(result.Scores);
-        warning = result.Warning;
-        retryLater = warning is not null;
-        dirty |= retryLater;
-        Invalidate();
+        var board = match[side];
+        justCleared[side] = board.Lines - previous;
+        flashUntil[side] = now + 720;
+        sounds.Clear(previous, board.Lines, attacked);
+        if (!Online || side == 0) records.Record(match.Mode, side, board.Score, now);
     }
 
     // 首次关窗先等待必要保存，再发起真正关闭，避免中途退出破坏存档。
@@ -407,9 +295,8 @@ public sealed partial class GameWindow : Form, IMessageFilter
         closeRequested = true;
         timer.Stop();
         CloseRoom();
-        CancelSearch();
-        if (saving is not null) await saving;
-        if (dirty) await SaveAsync();
+        localSession.CancelSearch();
+        await records.FlushAsync();
         closing = true;
         BeginInvoke(Close);
     }
@@ -422,7 +309,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
             CloseRoom();
             timer.Dispose();
             Application.RemoveMessageFilter(this);
-            CancelSearch();
+            localSession.Dispose();
             sunset.Dispose();
             sounds.Dispose();
             music.Dispose();
