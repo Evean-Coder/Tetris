@@ -10,6 +10,7 @@
     <RootNamespace>Tetris.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/Sfx/*.wav" LogicalName="Tetris.App.Sfx.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets/korobeiniki-soft-8bit.wav" LogicalName="Tetris.App.Assets.Korobeiniki.wav" />
     <None Update="Assets/CC0-1.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
