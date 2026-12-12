@@ -18,4 +18,6 @@
 
 ## 游戏音效
 
-Tetris.App/Assets/Sfx 中的 19 个音效由程序离线合成，没有使用第三方音效采样。上面的 CC0 授权信息针对背景音乐。
+硬降、落地、电脑落地、撞墙和攻击使用 Kenney 的 [Digital Audio](https://kenney.nl/assets/digital-audio)（CC0 1.0）。原始文件为 pepSound1.ogg、pepSound2.ogg、pepSound4.ogg、phaseJump1.ogg 和 phaserDown1.ogg。项目进行了裁剪、滤波、淡入淡出和混音。许可原文见 CC0-1.0.txt。
+
+其余音效由程序离线合成，所有短音效均内嵌在游戏中。
