@@ -7,7 +7,7 @@ namespace Tetris.App;
 
 public sealed partial class GameWindow
 {
-    private enum Command { Solo, Local, Cpu, Watch, Lan, Host, Join, Ip, Port, Code, Connect, Ready, Sound, Full, Menu, Pause, Again, Speed, Exit, Music }
+    private enum Command { Solo, Local, Cpu, Watch, Lan, Host, Join, Ip, Port, Code, Connect, Ready, Sound, Full, Menu, Pause, Again, Speed, Exit, Music, Audio }
 
     private static readonly Color Cream = Hex(0xfff6df);
     private static readonly Color Peach = Hex(0xffbc80);
@@ -22,6 +22,7 @@ public sealed partial class GameWindow
     ];
 
     private Command? hover;
+    private bool audioOpen;
     private readonly Dictionary<Command, Rectangle> buttons = new();
 
     private int viewWidth, viewHeight;
@@ -56,8 +57,15 @@ public sealed partial class GameWindow
     // 用鼠标的实际像素坐标匹配已登记按钮，不依赖固定窗口大小。
     private Command? Hit(Point point)
     {
+        // 弹层展开时只允许点击喇叭和两行设置，防止误触下方游戏按钮。
+        if (audioOpen)
+        {
+            foreach (var id in new[] { Command.Audio, Command.Music, Command.Sound })
+                if (buttons.TryGetValue(id, out var area) && area.Contains(point)) return id;
+            return null;
+        }
         foreach (var (command, rect) in buttons)
-            if (rect.Contains(point)) return command;
+            if (command is not (Command.Music or Command.Sound) && rect.Contains(point)) return command;
         return null;
     }
 
@@ -93,8 +101,10 @@ public sealed partial class GameWindow
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
-        if (!closeRequested && e.Button == MouseButtons.Left && Hit(e.Location) is { } command)
+        if (closeRequested || e.Button != MouseButtons.Left) return;
+        if (Hit(e.Location) is { } command)
             Run(command);
+        else if (audioOpen) Run(Command.Audio);
     }
 
     // 集中分派菜单、房间及游戏命令，使键盘和鼠标共用相同行为。
@@ -102,6 +112,7 @@ public sealed partial class GameWindow
     {
         switch (command)
         {
+            case Command.Audio: audioOpen = !audioOpen; selection = -1; break;
             case Command.Sound: sounds.Toggle(); break;
             case Command.Music: music.Toggle(); break;
             case Command.Full: FullScreen(); break;
@@ -145,10 +156,7 @@ public sealed partial class GameWindow
         if (menu) DrawMenu(g,now);
         else if (InLobby) DrawLobby(g);
         else DrawGame(g,now);
-        // 两个开关都显示当前状态，避免将音效误认成系统总音量。
-        SmallButton(g, Command.Music, viewWidth-296, 24, 96,
-            !music.Available ? "音乐不可用" : music.Enabled ? "音乐已开" : "音乐已关");
-        SmallButton(g, Command.Sound, viewWidth-190, 24, 96, sounds.Enabled ? "音效已开" : "音效已关");
+        DrawAudio(g);
         SmallButton(g, Command.Full, viewWidth-84, 24, 48, FormBorderStyle == FormBorderStyle.None ? "缩" : "全");
         if (warning is not null)
         {
@@ -221,9 +229,9 @@ public sealed partial class GameWindow
 
         Label(g,"↑ ↓ 选择模式    Enter 开始    F2 音效    F3 音乐    F11 全屏",88,645,17,Lilac,false,false);
         SmallButton(g,Command.Exit,36,24,84,"退出");
-        Panel(g,new Rectangle(viewWidth-506,24,200,44),Hex(0x2b1d49),Hex(0x72527f));
-        Label(g,"最高分",viewWidth-465,45,16,Peach,true);
-        Label(g,$"0x{scores.Manual:X}",viewWidth-373,45,21,Cream,true,true,true);
+        Panel(g,new Rectangle(viewWidth-354,24,200,44),Hex(0x2b1d49),Hex(0x72527f));
+        Label(g,"最高分",viewWidth-313,45,16,Peach,true);
+        Label(g,$"0x{scores.Manual:X}",viewWidth-221,45,21,Cream,true,true,true);
     }
 
     // 暂存绘图变换，为装饰方块单独平移和旋转，完成后恢复坐标系。
@@ -313,6 +321,47 @@ public sealed partial class GameWindow
         g.DrawString(text,font,brush,x,y,format);
     }
 
+    // 喇叭表示两路声音的总体状态，只有两路都关闭时才显示静音。
+    private void DrawAudio(Graphics g)
+    {
+        int x = viewWidth - 144;
+        var icon = new Rectangle(x,24,48,44);
+        Register(g,Command.Audio,icon);
+        bool hot = hover == Command.Audio || audioOpen;
+        var color = hot ? Ink : Cream;
+        Panel(g,icon,hot ? Peach : Hex(0x2b1d49),hot ? Cream : Lilac);
+        Fill(g,x+10,42,6,9,color);
+        for (int i=0;i<4;i++) Fill(g,x+15+2*i,41-i*2,2,11+i*4,color);
+        using var pen = new Pen(color,2.5f);
+        if (music.Enabled || sounds.Enabled)
+        {
+            g.DrawArc(pen,x+17,38,13,17,-55,110);
+            g.DrawArc(pen,x+15,34,21,25,-52,104);
+        }
+        else
+        {
+            g.DrawLine(pen,x+28,42,x+36,50);
+            g.DrawLine(pen,x+28,50,x+36,42);
+        }
+        if (!audioOpen) return;
+        int left = viewWidth - 264;
+        Panel(g,new Rectangle(left,78,228,120),Ink,Lilac);
+        Row(Command.Sound,90,"音效","F2",sounds.Enabled);
+        Row(Command.Music,142,"音乐","F3",music.Enabled);
+
+        void Row(Command id,int y,string title,string key,bool enabled)
+        {
+            var area = new Rectangle(left+12,y,204,44);
+            Register(g,id,area);
+            bool over = hover == id;
+            Panel(g,area,over ? Hex(0x50366e) : Hex(0x30224f),over ? Peach : Frame);
+            Label(g,title,left+44,y+21,18,Cream,true);
+            Label(g,key,left+92,y+21,15,Lilac,true);
+            string state = id == Command.Music && !music.Available ? "不可用" : enabled ? "已开" : "已关";
+            Label(g,state,left+174,y+21,17,enabled ? Aqua : Cream,true);
+        }
+    }
+
     // 绘制通用按钮，同时登记经过布局变换后的实际点击范围。
     private void SmallButton(Graphics g,Command id,int x,int y,int width,string text)
     {
@@ -322,8 +371,7 @@ public sealed partial class GameWindow
         Panel(g,bounds,hot ? Peach : Hex(0x2b1d49), hot ? Cream : Hex(0x856399));
         if (id != Command.Full)
         {
-            bool enabled = (id == Command.Sound && sounds.Enabled) || (id == Command.Music && music.Enabled);
-            Label(g,text,x+width/2,y+21,17,hot ? Ink : enabled ? Aqua : Cream,true);
+            Label(g,text,x+width/2,y+21,17,hot ? Ink : Cream,true);
             return;
         }
         var color = hot ? Ink : Cream;

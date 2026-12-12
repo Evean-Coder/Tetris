@@ -82,6 +82,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
+        audioOpen = false;
         held.Clear();
         if (!menu && !Online && !match.IsPaused && !match.IsOver)
             Pause();
@@ -146,6 +147,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     private void ResetInput()
     {
         held.Clear();
+        audioOpen = false;
         selection = -1;
         hover = null;
         Cursor = Cursors.Default;
@@ -163,6 +165,12 @@ public sealed partial class GameWindow : Form, IMessageFilter
         var key = (Keys)message.WParam.ToInt32();
         if (message.Msg == 0x101) return held.Remove(key);
         if ((ModifierKeys & (Keys.Control | Keys.Alt)) != 0) return false;
+        // Esc 优先收起声音菜单，避免退出首页或离开房间。
+        if (audioOpen && key == Keys.Escape)
+        {
+            Run(Command.Audio);
+            return true;
+        }
         if (InLobby && key is not (Keys.F2 or Keys.F3 or Keys.F11))
         {
             if (((long)message.LParam & (1L << 30)) == 0 || key == Keys.Back) LobbyKey(key);
