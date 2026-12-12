@@ -317,8 +317,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 justCleared[side] = board.Lines - lines;
                 flashUntil[side] = now + 720;
                 sounds.Clear(lines, board.Lines, match.Sent(side) > sent);
-                var result = match.IsCpu(side) ? new HighScores(0, board.Score) : new HighScores(board.Score, 0);
-                UpdateBest(result, now);
+                UpdateBest(side, board.Score, now);
             }
         }
         // 自动重力和电脑搜索不发按键音，观战加速时也不会连续鸣响。
@@ -376,9 +375,9 @@ public sealed partial class GameWindow : Form, IMessageFilter
     }
 
     // 只在记录提高时标记待保存，延迟写入以合并短时间内的多次更新。
-    private void UpdateBest(HighScores result, long now)
+    private void UpdateBest(int side, long score, long now)
     {
-        var updated = scores.Merge(result);
+        var updated = scores.Record(match.Mode, side, score);
         if (scores == updated) return;
         scores = updated;
         if (!dirty) saveAt = now + 750;

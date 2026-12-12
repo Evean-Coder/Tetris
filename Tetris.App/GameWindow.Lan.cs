@@ -173,7 +173,7 @@ public sealed partial class GameWindow
                 justCleared[side] = board.Lines - lastLines[side];
                 flashUntil[side] = now + 720;
                 sounds.Clear(lastLines[side], board.Lines, match.Sent(side) > lastSent[side]);
-                if (side == 0) UpdateBest(new HighScores(board.Score, 0), now);
+                if (side == 0) UpdateBest(side, board.Score, now);
             }
             // 用房主确认的锁定次数触发落地，即使同一帧消行也保留冲击音。
             if (side == 0 && board.PiecesLocked > lastLocked[side])
