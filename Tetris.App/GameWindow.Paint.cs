@@ -145,8 +145,10 @@ public sealed partial class GameWindow
         if (menu) DrawMenu(g,now);
         else if (InLobby) DrawLobby(g);
         else DrawGame(g,now);
-        SmallButton(g, Command.Music, viewWidth-238, 24, 84, music.Enabled ? "音乐 开" : "音乐 关");
-        SmallButton(g, Command.Sound, viewWidth-143, 24, 48, sounds.Enabled ? "音" : "静");
+        // 两个开关都显示当前状态，避免将音效误认成系统总音量。
+        SmallButton(g, Command.Music, viewWidth-296, 24, 96,
+            !music.Available ? "音乐不可用" : music.Enabled ? "音乐已开" : "音乐已关");
+        SmallButton(g, Command.Sound, viewWidth-190, 24, 96, sounds.Enabled ? "音效已开" : "音效已关");
         SmallButton(g, Command.Full, viewWidth-84, 24, 48, FormBorderStyle == FormBorderStyle.None ? "缩" : "全");
         if (warning is not null)
         {
@@ -219,9 +221,9 @@ public sealed partial class GameWindow
 
         Label(g,"↑ ↓ 选择模式    Enter 开始    F2 音效    F3 音乐    F11 全屏",88,645,17,Lilac,false,false);
         SmallButton(g,Command.Exit,36,24,84,"退出");
-        Panel(g,new Rectangle(viewWidth-481,24,231,44),Hex(0x2b1d49),Hex(0x72527f));
-        Label(g,"最高分",viewWidth-429,45,16,Peach,true);
-        Label(g,$"0x{scores.Manual:X}",viewWidth-328,45,21,Cream,true,true,true);
+        Panel(g,new Rectangle(viewWidth-506,24,200,44),Hex(0x2b1d49),Hex(0x72527f));
+        Label(g,"最高分",viewWidth-465,45,16,Peach,true);
+        Label(g,$"0x{scores.Manual:X}",viewWidth-373,45,21,Cream,true,true,true);
     }
 
     // 暂存绘图变换，为装饰方块单独平移和旋转，完成后恢复坐标系。
@@ -318,36 +320,18 @@ public sealed partial class GameWindow
         Register(g,id,bounds);
         bool hot = hover == id;
         Panel(g,bounds,hot ? Peach : Hex(0x2b1d49), hot ? Cream : Hex(0x856399));
-        if (id is not (Command.Sound or Command.Full))
+        if (id != Command.Full)
         {
-            Label(g,text,x+width/2,y+21,17,hot ? Ink : Cream,true);
+            bool enabled = (id == Command.Sound && sounds.Enabled) || (id == Command.Music && music.Enabled);
+            Label(g,text,x+width/2,y+21,17,hot ? Ink : enabled ? Aqua : Cream,true);
             return;
         }
         var color = hot ? Ink : Cream;
-        if (id == Command.Full)
+        for (int i=0;i<4;i++)
         {
-            for (int i=0;i<4;i++)
-            {
-                int dx=i%2, dy=i/2;
-                Fill(g,x+13+dx*14,y+11+dy*19,9,3,color);
-                Fill(g,x+13+dx*20,y+11+dy*13,3,9,color);
-            }
-        }
-        else
-        {
-            Fill(g,x+11,y+18,6,9,color);
-            for (int i=0;i<4;i++) Fill(g,x+16+2*i,y+17-i*2,2,11+i*4,color);
-            using var pen = new Pen(color,2.5f);
-            if (sounds.Enabled)
-            {
-                g.DrawArc(pen,x+18,y+14,13,17,-55,110);
-                g.DrawArc(pen,x+16,y+10,21,25,-52,104);
-            }
-            else
-            {
-                g.DrawLine(pen,x+28,y+18,x+36,y+26);
-                g.DrawLine(pen,x+28,y+26,x+36,y+18);
-            }
+            int dx=i%2, dy=i/2;
+            Fill(g,x+13+dx*14,y+11+dy*19,9,3,color);
+            Fill(g,x+13+dx*20,y+11+dy*13,3,9,color);
         }
     }
 }

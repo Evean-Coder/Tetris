@@ -67,8 +67,8 @@ public sealed partial class GameWindow
             g.Restore(save);
             return;
         }
-        SmallButton(g,Command.Menu,viewWidth-482,24,111,"主菜单  M");
-        SmallButton(g,Command.Pause,viewWidth-358,24,112,"暂停  P");
+        SmallButton(g,Command.Menu,viewWidth-506,24,100,"主菜单  M");
+        SmallButton(g,Command.Pause,viewWidth-396,24,90,"暂停  P");
         if (watch)
         {
             SmallButton(g,Command.Speed,viewWidth/2-84,viewHeight-51,168,$"倍速  ×{speed}   Tab");
