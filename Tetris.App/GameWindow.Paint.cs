@@ -11,10 +11,10 @@ public sealed partial class GameWindow
 
     private static readonly Color Cream = Hex(0xfff6df);
     private static readonly Color Peach = Hex(0xffbc80);
-    private static readonly Color Lilac = Hex(0xccc3ed);
-    private static readonly Color Aqua = Hex(0x66f5dc);
-    private static readonly Color Pink = Hex(0xff86b0);
-    private static readonly Color Ink = Hex(0x24163e);
+    private static readonly Color Muted = Hex(0xbfc6d2);
+    private static readonly Color Aqua = Hex(0x7ae2d1);
+    private static readonly Color Pink = Hex(0xff9fb1);
+    private static readonly Color Ink = Hex(0x141821);
     private static readonly Color[] Pieces =
     [
         Hex(0x40d8f2), Hex(0xffc34f), Hex(0xb97aff), Hex(0x46e3af),
@@ -183,22 +183,14 @@ public sealed partial class GameWindow
     // 绘制主标题和四种模式入口，按钮区域同时用于鼠标检测。
     private void DrawMenu(Graphics g, long now)
     {
-        // 用分层字形与高光形成有厚度的标题，分辨率变化时边缘仍然清晰。
+        // 标题与模式列表共用左边线，描边保证文字在明亮的天空上仍清晰。
+        int x = viewWidth == 1280 ? 88 : 80;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var title = new GraphicsPath();
         using var family = new FontFamily("Microsoft YaHei UI");
-        title.AddString("俄罗斯方块",family,(int)FontStyle.Bold,94,new Point(83,76),StringFormat.GenericTypographic);
-        using var skew = new Matrix(1,0,-.09f,1,16,0);
-        title.Transform(skew);
-        using var outline = new Pen(Ink,10) { LineJoin=LineJoin.Round };
-        using var edge = new Pen(Hex(0xff907c),4) { LineJoin=LineJoin.Round };
-        using var fill = new LinearGradientBrush(new Rectangle(0,90,1,100),Hex(0xfffdf6),Hex(0xffda96),90f);
-        var saved = g.Save();
-        g.TranslateTransform(0,8);
-        g.DrawPath(outline,title);
-        g.DrawPath(edge,title);
-        g.FillPath(edge.Brush,title);
-        g.Restore(saved);
+        title.AddString("俄罗斯方块",family,(int)FontStyle.Bold,94,new Point(x,88),StringFormat.GenericTypographic);
+        using var outline = new Pen(Ink,6) { LineJoin=LineJoin.Round };
+        using var fill = new SolidBrush(Cream);
         g.DrawPath(outline,title);
         g.FillPath(fill,title);
         g.SmoothingMode = SmoothingMode.None;
@@ -214,23 +206,31 @@ public sealed partial class GameWindow
         {
             bool selected = selection == i;
             // 保持按钮位置固定，避免悬停时边缘反复进出命中区。
-            int x = 88, y=236+i*94;
-            var rect = new Rectangle(x,y,413,67);
+            int y = 224+i*96;
+            var rect = new Rectangle(x,y,480,80);
             Register(g,(Command)i,rect);
-            Color accent = new[] { Peach, Aqua, Pink, Hex(0xc3a3ff) }[i];
-            var face = selected ? accent : Hex(0x2d204e);
-            var text = selected ? Ink : Cream;
-            Panel(g,rect,face,selected ? Cream : Hex(0x705285),6);
-            Fill(g,x+12,y+14,4,39,selected ? Color.FromArgb(75,Ink) : accent);
-            ModeIcon(g,i,x+40,y+17,selected ? Ink : accent);
-            Label(g,Titles[i],x+105,y+31,26,text,true,false);
-            Label(g,(i+1).ToString(),x+339,y+32,18,selected ? Ink : Lilac,true,true,true);
-            Arrow(g,x+378,y+27,selected ? Ink : Lilac);
+            Color text = selected ? Ink : Cream;
+            Color detail = selected ? Ink : Muted;
+            Panel(g,rect,selected ? Peach : Slate,selected ? Peach : Frame);
+            ModeIcon(g,i,x+24,y+24,text);
+            Label(g,Titles[i],x+80,y+26,23,text,true,false);
+            string description = i switch
+            {
+                0 => "消行升级，挑战个人纪录",
+                1 => "两人共用键盘，同屏对战",
+                2 => "与电脑一对一较量",
+                _ => "观看两台电脑对战，可调倍速"
+            };
+            Label(g,description,x+80,y+55,16,detail,false,false);
+            var key = new Rectangle(x+416,y+24,32,32);
+            Panel(g,key,selected ? Peach : Ink,selected ? Ink : Frame,0);
+            Label(g,(i+1).ToString(),x+432,y+40,18,text,true,true,true);
         }
 
-        Label(g,"↑ ↓ 选择模式    Enter 开始    F2 音效    F3 音乐    F11 全屏",88,645,17,Lilac,false,false);
+        if (records.Warning is null)
+            Label(g,"↑ ↓  选择模式       Enter  开始       1 – 4  快速开始",x+240,632,17,Cream,true);
         SmallButton(g,Command.Exit,36,24,84,"退出");
-        Panel(g,new Rectangle(viewWidth-354,24,200,44),Hex(0x2b1d49),Hex(0x72527f));
+        Panel(g,new Rectangle(viewWidth-354,24,200,44),Hex(0x292e39),Hex(0x515967));
         Label(g,"最高分",viewWidth-313,45,16,Peach,true);
         Label(g,$"0x{records.Scores.Manual:X}",viewWidth-221,45,21,Cream,true,true,true);
     }
@@ -253,26 +253,38 @@ public sealed partial class GameWindow
     // 从字符像素图绘制模式图标，避免外部图片依赖。
     private static void ModeIcon(Graphics g,int mode,int x,int y,Color color)
     {
-        // 手绘模式图标共用 12 × 10 像素的小网格。
-        string[] pixels = mode switch
+        // 在统一的 32 像素坐标系中绘制，避免依赖额外的图标字体。
+        var saved = g.Save();
+        g.TranslateTransform(x,y);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = new Pen(color,2) { LineJoin=LineJoin.Round, StartCap=LineCap.Round, EndCap=LineCap.Round };
+        switch(mode)
         {
-            0 => ["....####....","...######...","...######...","...######...","....####....",
-                  "............","..########..",".##########.",".##########.",".##########."],
-            1 => ["#..........#","###......###",".###....###.","..###..###..","...######...",
-                  "....####....","..######.#..",".###....###.","..##....##..","##........##"],
-            2 => [".....##.....",".....##.....","..########..",".##########.","##........##",
-                  "##..#..#..##","##........##",".##########.","...######...","...##..##..."],
-            _ => ["............","....####....","..########..",".###....###.","###..##..###",
-                  "###..##..###",".###....###.","..########..","....####....","............"]
-        };
-        for(int row=0;row<pixels.Length;row++)
-            for(int col=0;col<pixels[row].Length;col++)
-                if(pixels[row][col]=='#') Fill(g,x+col*3,y+row*3,3,3,color);
-    }
-
-    private static void Arrow(Graphics g,int x,int y,Color color)
-    {
-        for(int i=0;i<4;i++) Fill(g,x+i*3,y+i*2,3,14-i*4,color);
+            case 0:
+                g.DrawEllipse(pen,10,2,12,12);
+                g.DrawArc(pen,4,18,24,22,180,180);
+                break;
+            case 1:
+                g.DrawEllipse(pen,5,5,10,10);
+                g.DrawArc(pen,1,19,18,16,180,180);
+                g.DrawEllipse(pen,19,5,9,9);
+                g.DrawArc(pen,14,18,17,17,260,100);
+                break;
+            case 2:
+                g.DrawRectangle(pen,4,8,24,20);
+                g.DrawLine(pen,16,2,16,8);
+                g.DrawLine(pen,1,15,1,21);
+                g.DrawLine(pen,31,15,31,21);
+                g.DrawLine(pen,11,16,11,20);
+                g.DrawLine(pen,21,16,21,20);
+                break;
+            default:
+                g.DrawBezier(pen,1,16,9,2,23,2,31,16);
+                g.DrawBezier(pen,1,16,9,30,23,30,31,16);
+                g.DrawEllipse(pen,11,11,10,10);
+                break;
+        }
+        g.Restore(saved);
     }
 
     private static Color Hex(int rgb) => Color.FromArgb(255, Color.FromArgb(rgb));
@@ -293,9 +305,9 @@ public sealed partial class GameWindow
                 new(r.Right,r.Bottom-cut),new(r.Right-cut,r.Bottom),new(r.Left+cut,r.Bottom),
                 new(r.Left,r.Bottom-cut),new(r.Left,r.Top+cut)];
         }
-        using var shade = new SolidBrush(Color.FromArgb(175,17,11,36));
+        using var shade = new SolidBrush(Color.FromArgb(72,10,12,18));
         using var surface = new SolidBrush(face);
-        using var pen = new Pen(border,2);
+        using var pen = new Pen(border,1);
         var raised = bounds;
         raised.Offset(0,shadow);
         g.FillPolygon(shade,Corners(raised));
@@ -306,14 +318,14 @@ public sealed partial class GameWindow
 
     // 集中设置字体及文字对齐方式，局部绘图资源在方法结束时释放。
     private static void Label(Graphics g,string text,int x,int y,float size,Color color,
-                              bool bold=false,bool center=true,bool mono=false)
+                              bool bold=false,bool center=true,bool mono=false,bool right=false)
     {
         using var font = new Font(mono ? "Consolas" : "Microsoft YaHei UI",size,
             bold ? FontStyle.Bold : FontStyle.Regular,GraphicsUnit.Pixel);
         using var brush = new SolidBrush(color);
         using var format = new StringFormat
         {
-            Alignment = center ? StringAlignment.Center : StringAlignment.Near,
+            Alignment = right ? StringAlignment.Far : center ? StringAlignment.Center : StringAlignment.Near,
             LineAlignment = StringAlignment.Center,
             FormatFlags = StringFormatFlags.NoWrap
         };
@@ -328,7 +340,7 @@ public sealed partial class GameWindow
         Register(g,Command.Audio,icon);
         bool hot = hover == Command.Audio || audioOpen;
         var color = hot ? Ink : Cream;
-        Panel(g,icon,hot ? Peach : Hex(0x2b1d49),hot ? Cream : Lilac);
+        Panel(g,icon,hot ? Peach : Hex(0x292e39),hot ? Cream : Muted);
         Fill(g,x+10,42,6,9,color);
         for (int i=0;i<4;i++) Fill(g,x+15+2*i,41-i*2,2,11+i*4,color);
         using var pen = new Pen(color,2.5f);
@@ -344,7 +356,7 @@ public sealed partial class GameWindow
         }
         if (!audioOpen) return;
         int left = viewWidth - 264;
-        Panel(g,new Rectangle(left,78,228,120),Ink,Lilac);
+        Panel(g,new Rectangle(left,78,228,120),Ink,Muted);
         Row(Command.Sound,90,"音效","F2",sounds.Enabled);
         Row(Command.Music,142,"音乐","F3",music.Enabled);
 
@@ -353,9 +365,9 @@ public sealed partial class GameWindow
             var area = new Rectangle(left+12,y,204,44);
             Register(g,id,area);
             bool over = hover == id;
-            Panel(g,area,over ? Hex(0x50366e) : Hex(0x30224f),over ? Peach : Frame);
+            Panel(g,area,over ? Hex(0x404858) : Hex(0x292e39),over ? Peach : Frame);
             Label(g,title,left+44,y+21,18,Cream,true);
-            Label(g,key,left+92,y+21,15,Lilac,true);
+            Label(g,key,left+92,y+21,15,Muted,true);
             string state = id == Command.Music && !music.Available ? "不可用" : enabled ? "已开" : "已关";
             Label(g,state,left+174,y+21,17,enabled ? Aqua : Cream,true);
         }
@@ -367,7 +379,7 @@ public sealed partial class GameWindow
         var bounds = new Rectangle(x,y,width,44);
         Register(g,id,bounds);
         bool hot = hover == id;
-        Panel(g,bounds,hot ? Peach : Hex(0x2b1d49), hot ? Cream : Hex(0x856399));
+        Panel(g,bounds,hot ? Peach : Hex(0x292e39), hot ? Cream : Hex(0x515967));
         if (id != Command.Full)
         {
             Label(g,text,x+width/2,y+21,17,hot ? Ink : Cream,true);

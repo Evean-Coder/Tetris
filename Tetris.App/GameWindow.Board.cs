@@ -8,8 +8,8 @@ public sealed partial class GameWindow
 {
     private const int CellSize = 30;
     private const int BoardTop = 126;
-    private static readonly Color Slate = Hex(0x251b44);
-    private static readonly Color Frame = Hex(0x6f598c);
+    private static readonly Color Slate = Hex(0x1d222d);
+    private static readonly Color Frame = Hex(0x515967);
 
     // 按宽屏、紧凑或竖屏布局安排棋盘与统计区，再叠加暂停或结算面板。
     private void DrawGame(Graphics g,long now)
@@ -46,9 +46,6 @@ public sealed partial class GameWindow
         }
         else DrawSolo(g,now);
 
-        if (match.Count == 2 && !watch && records.Warning is null)
-            Label(g, "一次消除 2 / 3 / 4 行，给对方增加 1 / 2 / 3 行垃圾",
-                viewWidth/2, viewHeight-26,17,Cream,true);
         if (match.IsPaused || match.IsOver)
         {
             var save = g.Save();
@@ -84,7 +81,7 @@ public sealed partial class GameWindow
         var state = match[side];
         long best = records.Scores.Best(match.Mode, side);
         Panel(g,new Rectangle(x,665,376,120),Slate,Frame);
-        Label(g,"下一块",x+60,687,17,Lilac,true);
+        Label(g,"下一块",x+60,687,17,Muted,true);
         var piece = new Piece(state.Next,0,0);
         int cols = state.Next switch { Shape.I => 4, Shape.O => 2, _ => 3 };
         for (int i=0;i<4;i++)
@@ -109,12 +106,12 @@ public sealed partial class GameWindow
         bool hit = now < hitUntil[side];
         var color = hit ? Hex(0xff506e) : accent;
         if (match.Count == 2) Label(g,SideName(side),x+180,96,22,color,true);
-        Panel(g,new Rectangle(x-8,BoardTop-8,376,496),Hex(0x171330),color,7);
+        Panel(g,new Rectangle(x-8,BoardTop-8,376,496),Hex(0x10141c),color,7);
         for(int row=0;row<Board.Height;row++)
             for(int col=0;col<Board.Width;col++)
             {
                 int left=x+col*CellSize, top=BoardTop+row*CellSize;
-                Fill(g,left,top,CellSize-1,CellSize-1,Hex(0x221d3b));
+                Fill(g,left,top,CellSize-1,CellSize-1,Hex(0x1b202b));
                 if (state.Board[col,row] is { } shape) Block(g,shape,left,top,CellSize);
             }
 
@@ -152,15 +149,6 @@ public sealed partial class GameWindow
             Panel(g,new Rectangle(x+67,y,226,46),Ink,color);
             Label(g,label,x+180,y+22,20,color,true);
         }
-        if (stacked) return;
-        if (match.Count == 2)
-        {
-            string keys = match.Mode == GameMode.Spectate ? $"已落块 {state.PiecesLocked}   ·   送出 {match.Sent(side)} 行" : match.IsCpu(side) ? "AI 自动操作" : side == 0 && match.Mode == GameMode.Local
-                ? "A D 移动   W 旋转   S 软降   空格 硬降"
-                : "← → 移动   ↑ 旋转   ↓ 软降   Enter 硬降";
-            Label(g,keys,x+180,646,17,Cream,true);
-        }
-
     }
 
     // 展示下一块、十六进制成绩、等级、消行数和本级进度。
@@ -169,7 +157,7 @@ public sealed partial class GameWindow
         var game=match[side];
         int cx=x+width/2;
         Panel(g,new Rectangle(x,118,width,151),Slate,Frame);
-        Label(g,"下一块",cx,146,17,Lilac,true);
+        Label(g,"下一块",cx,146,17,Muted,true);
         var preview = new Piece(game.Next,0,0);
         int cols = game.Next switch { Shape.I => 4, Shape.O => 2, _ => 3 };
         for(int i=0;i<4;i++)
@@ -179,24 +167,27 @@ public sealed partial class GameWindow
         }
 
         Panel(g,new Rectangle(x,287,width,327),Slate,Frame);
-        Label(g,"得分",cx,315,17,Lilac,true);
-        Label(g,$"0x{game.Score:X}",cx,352,game.Score>0xffffff ? 23 : 33,accent,true,true,true);
-        long best = records.Scores.Best(match.Mode, side);
-        Label(g,$"最高  0x{best:X}",cx,389,16,Peach);
-        Fill(g,x+20,418,width-40,1,Frame);
-        Row("等级",game.Level,450);
-        Row("消行",game.Lines,493);
-        Row(match.Count==2 ? "送出" : "落块",match.Count==2 ? match.Sent(side) : game.PiecesLocked,536);
-        if (match.Count == 1)
-            Label(g,$"再消 {10-game.Lines%10} 行升级",cx,581,15,Lilac);
+        Label(g,"得分",cx,312,17,Muted,true);
+        // 十六进制数字随分数增长，按可用宽度限制字号。
+        string score = $"0x{game.Score:X}";
+        float SizeFor(string value,int max) => Math.Min(max,(width-20)/(.56f*value.Length+.4f));
+        Label(g,score,cx,348,SizeFor(score,34),accent,true,true,true);
+        string best = $"0x{records.Scores.Best(match.Mode,side):X}";
+        Label(g,"最高分",cx,384,15,Muted);
+        Label(g,best,cx,408,SizeFor(best,20),Cream,true,true,true);
+        Fill(g,x+20,432,width-40,1,Frame);
+        Row("等级",game.Level,456);
+        Row("消行",game.Lines,492);
+        Row(match.Count==2 ? "送出" : "落块",match.Count==2 ? match.Sent(side) : game.PiecesLocked,528);
         int span=(width-38)/10;
         for(int k=0;k<10;k++)
-            Fill(g,cx-span*5+k*span,match.Count == 1 ? 555 : 575,span-3,9,k<game.Lines%10 ? accent : Frame);
+            Fill(g,cx-span*5+k*span,556,span-3,6,k<game.Lines%10 ? accent : Frame);
+        Label(g,$"再消 {10-game.Lines%10} 行升级",cx,584,15,Muted);
 
         void Row(string title,int number,int y)
         {
-            Label(g,title,x+24,y,17,Lilac,false,false);
-            Label(g,number.ToString(),x+width-48,y,22,Cream,true,true,true);
+            Label(g,title,x+24,y,17,Muted,false,false);
+            Label(g,number.ToString(),x+width-20,y,21,Cream,true,mono:true,right:true);
         }
     }
 
@@ -241,27 +232,27 @@ public sealed partial class GameWindow
         }
         SmallButton(g,Command.Again,423,418,211,"再来一局   R");
         SmallButton(g,Command.Home,646,418,211,"返回主界面   M");
-        Label(g,"按 Esc 返回主界面",640,499,16,Lilac);
+        Label(g,"按 Esc 返回主界面",640,499,16,Muted);
     }
 
     private void DrawPauseMenu(Graphics g)
     {
-        Panel(g,new Rectangle(419,121,442,478),Slate,Peach,8);
-        Label(g,"游戏菜单",640,170,34,Cream,true);
-        Label(g,Titles[(int)match.Mode]+"   ·   已暂停",640,214,17,Lilac,true);
-        Item(Command.Pause,244,"继续游戏",Aqua);
-        Item(Command.Guide,314,"游戏说明",Lilac);
-        Item(Command.Home,384,"返回主界面",Peach);
-        Item(Command.Exit,454,"退出游戏",Pink);
-        Label(g,"Esc  继续游戏      R  重新开局",640,554,16,Lilac);
+        Panel(g,new Rectangle(416,120,448,480),Slate,Frame);
+        Label(g,"游戏菜单",640,168,32,Cream,true);
+        Label(g,Titles[(int)match.Mode]+"   ·   已暂停",640,208,17,Muted);
+        Item(Command.Pause,240,"继续游戏");
+        Item(Command.Guide,312,"游戏说明");
+        Item(Command.Home,384,"返回主界面");
+        Item(Command.Exit,456,"退出游戏");
+        Label(g,"Esc  继续游戏      R  重新开局",640,552,16,Muted);
 
-        void Item(Command id,int y,string text,Color accent)
+        void Item(Command id,int y,string text)
         {
-            var rect = new Rectangle(465,y,350,54);
+            var rect = new Rectangle(464,y,352,56);
             Register(g,id,rect);
-            bool active = hover == id || (hover == null && id == Command.Pause);
-            Panel(g,rect,active ? accent : Hex(0x30224f),active ? Cream : accent,4);
-            Label(g,text,640,y+26,21,active ? Ink : accent,true);
+            bool active = hover == id;
+            Panel(g,rect,active ? Peach : Hex(0x292e39),active ? Peach : Frame);
+            Label(g,text,640,y+28,21,active ? Ink : id == Command.Exit ? Pink : Cream,true);
         }
     }
 
@@ -285,7 +276,7 @@ public sealed partial class GameWindow
         Label(g,"每消除 10 行升一级，新方块无法放入时游戏结束。",640,388,17,Cream);
         Label(g,match.Count == 2 ? "一次消除 2 / 3 / 4 行，给对方增加 1 / 2 / 3 行垃圾。"
                                   : "空心方块标出落点，利用下一块预览提前规划。",640,424,17,Peach);
-        Label(g,"F2 音效      F3 音乐      F11 全屏",640,478,17,Lilac);
+        Label(g,"F2 音效      F3 音乐      F11 全屏",640,478,17,Muted);
         SmallButton(g,Command.Back,518,525,244,"返回菜单    Esc");
     }
 
