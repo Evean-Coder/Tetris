@@ -22,6 +22,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     private LocalSession localSession = new(new Match(GameMode.Solo, 1), 0);
     private Match match => localSession.Game;
     private bool menu = true, closing, closeRequested;
+    private bool showingGuide;
     private int selection = -1, speed = 1;
     private long lastFrame;
     private Rectangle previousBounds;
@@ -123,6 +124,8 @@ public sealed partial class GameWindow : Form, IMessageFilter
     {
         held.Clear();
         audioOpen = false;
+        showingGuide = false;
+        buttons.Clear();
         selection = -1;
         hover = null;
         Cursor = Cursors.Default;
@@ -168,10 +171,18 @@ public sealed partial class GameWindow : Form, IMessageFilter
             else if (key is >= Keys.D1 and <= Keys.D4) StartGame((GameMode)(key - Keys.D1));
             else if (key == Keys.Escape) Close();
         }
-        else if (key == Keys.M) ReturnToMenu();
+        // 说明页只允许逐层返回，避免查看按键时误触重开或移动方块。
+        else if (showingGuide)
+        {
+            if (key is Keys.Escape or Keys.M) Run(Command.Back);
+        }
+        else if (key is Keys.M or Keys.Escape)
+        {
+            if (match.IsOver) ReturnToMenu();
+            else Pause();
+        }
         else if (key == Keys.R) Restart();
-        else if (key == Keys.Escape && (match.IsOver || match.IsPaused)) ReturnToMenu();
-        else if (key is Keys.Escape or Keys.P) Pause();
+        else if (key == Keys.P) Pause();
         else if (!match.IsPaused && !match.IsOver)
         {
             if (match.Mode == GameMode.Spectate && key == Keys.Tab) Run(Command.Speed);

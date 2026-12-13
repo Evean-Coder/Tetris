@@ -7,7 +7,7 @@ namespace Tetris.App;
 
 public sealed partial class GameWindow
 {
-    private enum Command { Solo, Local, Cpu, Watch, Sound, Full, Menu, Pause, Again, Speed, Exit, Music, Audio }
+    private enum Command { Solo, Local, Cpu, Watch, Sound, Full, Menu, Home, Guide, Back, Pause, Again, Speed, Exit, Music, Audio }
 
     private static readonly Color Cream = Hex(0xfff6df);
     private static readonly Color Peach = Hex(0xffbc80);
@@ -119,7 +119,17 @@ public sealed partial class GameWindow
             case Command.Music: music.Toggle(); break;
             case Command.Full: FullScreen(); break;
             case Command.Exit: Close(); break;
-            case Command.Menu: ReturnToMenu(); break;
+            case Command.Home: ReturnToMenu(); break;
+            case Command.Guide:
+            case Command.Back:
+                if (!match.IsPaused || menu) break;
+                showingGuide = command == Command.Guide;
+                buttons.Clear();
+                hover = null;
+                Cursor = Cursors.Default;
+                sounds.Play(Cue.Confirm);
+                break;
+            case Command.Menu:
             case Command.Pause: Pause(); break;
             case Command.Again: Restart(); break;
             case Command.Speed: speed = speed == 4 ? 1 : speed * 2; break;

@@ -67,7 +67,7 @@ public sealed partial class GameWindow
             g.Restore(save);
             return;
         }
-        SmallButton(g,Command.Menu,viewWidth-354,24,100,"主菜单  M");
+        SmallButton(g,Command.Menu,viewWidth-354,24,100,"菜单  M");
         SmallButton(g,Command.Pause,viewWidth-244,24,90,"暂停  P");
         if (watch)
         {
@@ -219,15 +219,22 @@ public sealed partial class GameWindow
             Label(g,guide[i].Key,921,y,17,Cream,true);
             Label(g,guide[i].Name,979,y,17,Lilac,false,false);
         }
-        Label(g,"M 返回主菜单",980,574,16,Aqua);
+        Label(g,"M 打开菜单",980,574,16,Aqua);
     }
 
-    // 暂停和结束共用弹窗
+    // 在统一的虚拟坐标中绘制弹窗，横屏和竖屏共用按钮命中区域。
     private void DrawDialog(Graphics g)
     {
         buttons.Clear();
+        if (match.IsPaused)
+        {
+            if (showingGuide) DrawInstructions(g);
+            else DrawPauseMenu(g);
+            return;
+        }
+
         Panel(g,new Rectangle(373,180,534,358),Slate,Peach,9);
-        string title = match.IsPaused ? "已暂停" : match.Winner is int winner ? SideName(winner)+" 获胜" : "游戏结束";
+        string title = match.Winner is int winner ? SideName(winner)+" 获胜" : "游戏结束";
         Label(g,title,640,251,41,Cream,true);
         for(int i=0;i<match.Count;i++)
         {
@@ -235,11 +242,54 @@ public sealed partial class GameWindow
             Label(g,$"{SideName(i)}     0x{board.Score:X}     消行 {board.Lines}     等级 {board.Level}",
                 640,326+i*40,21,i==0 ? Aqua : Pink,true);
         }
-        SmallButton(g,match.IsPaused ? Command.Pause : Command.Again,423,418,211,
-            match.IsPaused ? "继续游戏   P" : "再来一局   R");
-        SmallButton(g,Command.Menu,646,418,211,"返回主菜单   M");
-        string hint = match.IsPaused ? "按 R 重新开始本局" : "按 Esc 返回主菜单";
-        Label(g,hint,640,499,16,Lilac);
+        SmallButton(g,Command.Again,423,418,211,"再来一局   R");
+        SmallButton(g,Command.Home,646,418,211,"返回主界面   M");
+        Label(g,"按 Esc 返回主界面",640,499,16,Lilac);
+    }
+
+    private void DrawPauseMenu(Graphics g)
+    {
+        Panel(g,new Rectangle(419,121,442,478),Slate,Peach,8);
+        Label(g,"游戏菜单",640,170,34,Cream,true);
+        Label(g,Titles[(int)match.Mode]+"   ·   已暂停",640,214,17,Lilac,true);
+        Item(Command.Pause,244,"继续游戏",Aqua);
+        Item(Command.Guide,314,"游戏说明",Lilac);
+        Item(Command.Home,384,"返回主界面",Peach);
+        Item(Command.Exit,454,"退出游戏",Pink);
+        Label(g,"Esc  继续游戏      R  重新开局",640,554,16,Lilac);
+
+        void Item(Command id,int y,string text,Color accent)
+        {
+            var rect = new Rectangle(465,y,350,54);
+            Register(g,id,rect);
+            bool active = hover == id || (hover == null && id == Command.Pause);
+            Panel(g,rect,active ? accent : Hex(0x30224f),active ? Cream : accent,4);
+            Label(g,text,640,y+26,21,active ? Ink : accent,true);
+        }
+    }
+
+    // 说明与当前模式共用暂停状态，返回菜单时不推进重力和 AI。
+    private void DrawInstructions(Graphics g)
+    {
+        Panel(g,new Rectangle(354,110,572,500),Slate,Peach,8);
+        Label(g,"游戏说明",640,156,32,Cream,true);
+        Label(g,Titles[(int)match.Mode],640,202,19,Aqua,true);
+        string[] controls = match.Mode switch
+        {
+            GameMode.Local => ["玩家 1    A / D 移动，W 旋转，S 软降，空格硬降",
+                               "玩家 2    ← → 移动，↑ 旋转，↓ 软降，Enter 硬降"],
+            GameMode.Spectate => ["两名 AI 自动对战，观战时无需操作方块。", "按 Tab 切换 1 倍、2 倍和 4 倍速。"],
+            _ => ["← → 或 A / D 移动，↑ 或 W 顺时针旋转", "↓ 或 S 软降，空格或 Enter 直接落到底部"]
+        };
+        Label(g,controls[0],640,246,18,Cream);
+        Label(g,controls[1],640,282,18,Cream);
+        Fill(g,400,315,480,2,Frame);
+        Label(g,"填满一行即可消除，每行 100 分，分数以十六进制显示。",640,352,17,Cream);
+        Label(g,"每消除 10 行升一级，新方块无法放入时游戏结束。",640,388,17,Cream);
+        Label(g,match.Count == 2 ? "一次消除 2 / 3 / 4 行，给对方增加 1 / 2 / 3 行垃圾。"
+                                  : "空心方块标出落点，利用下一块预览提前规划。",640,424,17,Peach);
+        Label(g,"F2 音效      F3 音乐      F11 全屏",640,478,17,Lilac);
+        SmallButton(g,Command.Back,518,525,244,"返回菜单    Esc");
     }
 
     // 以高光和暗边绘制单格，灰色垃圾格增加中心标记以区别普通方块。
