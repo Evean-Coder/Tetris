@@ -55,7 +55,7 @@ public sealed class ScoreStore(string path) : IScoreStore
 
             var xml = new XDocument(new XElement("HighScores",
                 new XElement("Manual", scores.Manual), new XElement("Auto", scores.Auto),
-                new XElement("Solo", scores.Solo), new XElement("Lan", scores.Lan),
+                new XElement("Solo", scores.Solo),
                 Pair("Local", scores.Local), Pair("VersusAI", scores.VersusAI), Pair("Spectate", scores.Spectate)));
 
             static XElement Pair(string name, ScorePair pair) => new(name,
@@ -107,7 +107,7 @@ public sealed class ScoreStore(string path) : IScoreStore
         ScorePair Pair(string name) => new(ReadScore(root.Element(name)?.Element("Left")),
             ReadScore(root.Element(name)?.Element("Right")));
 
-        return new HighScores(manual, auto, ReadScore(root.Element("Solo")), ReadScore(root.Element("Lan")),
+        return new HighScores(manual, auto, ReadScore(root.Element("Solo")),
             Pair("Local"), Pair("VersusAI"), Pair("Spectate"));
     }
 }

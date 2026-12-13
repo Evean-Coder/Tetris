@@ -99,12 +99,12 @@ public sealed partial class GameWindow
             Block(g,state.Next,x+60-cols*11+col*22,state.Next==Shape.I ? 721 : 710+row*22,22);
         }
         Label(g,$"得分  0x{state.Score:X}",x+125,690,22,color,true,false);
-        Label(g,Online && side == 1 ? $"落块  {state.PiecesLocked}" : $"最高  0x{best:X}",x+125,724,18,Peach,false,false);
+        Label(g,$"最高  0x{best:X}",x+125,724,18,Peach,false,false);
         Label(g,$"等级 {state.Level}   消行 {state.Lines}   送出 {match.Sent(side)}",x+125,757,17,Cream,true,false);
     }
 
-    // 根据模式决定玩家名称，联机时左侧始终显示我方。
-    private string SideName(int side) => Online ? (side == 0 ? "我方" : "对手") : match.Mode == GameMode.Spectate
+    // 根据模式决定玩家名称。
+    private string SideName(int side) => match.Mode == GameMode.Spectate
         ? (side == 0 ? "AI 1 · 稳健" : "AI 2 · 进攻")
         : match.IsCpu(side) ? "电脑 AI" : side == 0 ? "玩家 1" : "玩家 2";
 
@@ -161,7 +161,7 @@ public sealed partial class GameWindow
         if (stacked) return;
         if (match.Count == 2)
         {
-            string keys = Online ? (side == 0 ? "方向键移动与旋转   空格硬降" : "局域网对手") : match.Mode == GameMode.Spectate ? $"已落块 {state.PiecesLocked}   ·   送出 {match.Sent(side)} 行" : match.IsCpu(side) ? "AI 自动操作" : side == 0 && match.Mode == GameMode.Local
+            string keys = match.Mode == GameMode.Spectate ? $"已落块 {state.PiecesLocked}   ·   送出 {match.Sent(side)} 行" : match.IsCpu(side) ? "AI 自动操作" : side == 0 && match.Mode == GameMode.Local
                 ? "A D 移动   W 旋转   S 软降   空格 硬降"
                 : "← → 移动   ↑ 旋转   ↓ 软降   Enter 硬降";
             Label(g,keys,x+180,646,17,Cream,true);
@@ -189,7 +189,7 @@ public sealed partial class GameWindow
         Label(g,"得分",cx,315,17,Lilac,true);
         Label(g,$"0x{game.Score:X}",cx,352,game.Score>0xffffff ? 23 : 33,accent,true,true,true);
         long best = records.Scores.Best(match.Mode, side);
-        Label(g,Online && side == 1 ? $"落块  {game.PiecesLocked}" : $"最高  0x{best:X}",cx,389,16,Peach);
+        Label(g,$"最高  0x{best:X}",cx,389,16,Peach);
         Fill(g,x+20,418,width-40,1,Frame);
         Row("等级",game.Level,450);
         Row("消行",game.Lines,493);
@@ -222,7 +222,7 @@ public sealed partial class GameWindow
         Label(g,"M 返回主菜单",980,574,16,Aqua);
     }
 
-    // 暂停和结束共用弹窗，联机再战会等待双方准备，按钮不会直接重建房间。
+    // 暂停和结束共用弹窗
     private void DrawDialog(Graphics g)
     {
         buttons.Clear();
@@ -236,11 +236,9 @@ public sealed partial class GameWindow
                 640,326+i*40,21,i==0 ? Aqua : Pink,true);
         }
         SmallButton(g,match.IsPaused ? Command.Pause : Command.Again,423,418,211,
-            match.IsPaused ? "继续游戏   P" : room?.Ready == true ? "已准备，等待对手" : "再来一局   R");
+            match.IsPaused ? "继续游戏   P" : "再来一局   R");
         SmallButton(g,Command.Menu,646,418,211,"返回主菜单   M");
-        string hint = Online
-            ? match.IsPaused ? "双方均可按 P 继续" : room?.RivalReady == true ? "对方已准备再战" : "双方确认后开始下一局"
-            : match.IsPaused ? "按 R 重新开始本局" : "按 Esc 返回主菜单";
+        string hint = match.IsPaused ? "按 R 重新开始本局" : "按 Esc 返回主菜单";
         Label(g,hint,640,499,16,Lilac);
     }
 

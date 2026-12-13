@@ -36,13 +36,6 @@ public sealed class GameState
         return state;
     }
 
-    // 网络快照只供绘制，下一块之后的随机袋仍保留在房主进程。
-    internal static GameState FromFrame(Board board, BoardFrame frame) => new(board, new PieceBag(1))
-    {
-        Active = frame.Active, Next = frame.Next, Score = 100L * frame.Lines,
-        Lines = frame.Lines, PiecesLocked = frame.Locked, IsOver = frame.Over, IsPaused = frame.Paused
-    };
-
     // 复制棋盘、活动块、成绩和随机袋，使搜索副本与真实游戏独立。
     public GameState Copy()
     {

@@ -31,13 +31,13 @@ public sealed class LocalSession : IDisposable
 
     public bool Input(int side, Move move, long now, bool repeating = false)
     {
-        if ((uint)side >= Game.Count || Game.IsCpu(side) || Game.Mode == GameMode.Lan) return false;
+        if ((uint)side >= Game.Count || Game.IsCpu(side)) return false;
         return Apply(side, move, now, false, repeating);
     }
 
     public void Tick(long now, int speed = 1)
     {
-        if (Game.IsPaused || Game.IsOver || Game.Mode == GameMode.Lan) return;
+        if (Game.IsPaused || Game.IsOver) return;
         for (int i = 0; i < Game.Count && !Game.IsOver; i++)
         {
             if (!Game.IsCpu(i))

@@ -43,7 +43,7 @@ internal sealed class BackgroundMusic : IDisposable
         catch (Exception e) when (e is IOException or InvalidDataException or ExternalException
             or DllNotFoundException or EntryPointNotFoundException)
         {
-            // 没有音频设备或设备异常只关闭 BGM，不影响玩法、网络或存档。
+            // 没有音频设备或设备异常只关闭 BGM，不影响玩法或存档。
             Available = Enabled = false;
             Release();
         }

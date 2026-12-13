@@ -7,7 +7,7 @@ namespace Tetris.App;
 
 public sealed partial class GameWindow
 {
-    private enum Command { Solo, Local, Cpu, Watch, Lan, Host, Join, Ip, Port, Code, Connect, Ready, Sound, Full, Menu, Pause, Again, Speed, Exit, Music, Audio }
+    private enum Command { Solo, Local, Cpu, Watch, Sound, Full, Menu, Pause, Again, Speed, Exit, Music, Audio }
 
     private static readonly Color Cream = Hex(0xfff6df);
     private static readonly Color Peach = Hex(0xffbc80);
@@ -33,7 +33,7 @@ public sealed partial class GameWindow
     {
         int w = ClientSize.Width, h = ClientSize.Height;
         float ratio = (float)w / h;
-        bool duel = !menu && !InLobby && match.Count == 2;
+        bool duel = !menu && match.Count == 2;
         stacked = duel && ratio < .68f;
         compact = duel && !stacked && ratio < 1.52f;
         int width = stacked ? 640 : compact ? 844 : !duel && ratio < 1.37f ? 640 : 1280;
@@ -75,7 +75,7 @@ public sealed partial class GameWindow
         base.OnMouseMove(e);
         var hit = Hit(e.Location);
         // 鼠标移到空白处或工具按钮时清除模式选择，包括键盘留下的高亮。
-        int next = menu && hit is >= Command.Solo and <= Command.Lan ? (int)hit : -1;
+        int next = menu && hit is >= Command.Solo and <= Command.Watch ? (int)hit : -1;
         if (hover == hit && selection == next) return;
         selection = next;
         hover = hit;
@@ -107,11 +107,10 @@ public sealed partial class GameWindow
         else if (audioOpen) Run(Command.Audio);
     }
 
-    // 集中分派菜单、房间及游戏命令，使键盘和鼠标共用相同行为。
+    // 集中分派菜单及游戏命令，使键盘和鼠标共用相同行为。
     private void Run(Command command)
     {
-        if (command is Command.Audio or Command.Music or Command.Full or Command.Host or
-            Command.Join or Command.Connect or Command.Ready or Command.Speed)
+        if (command is Command.Audio or Command.Music or Command.Full or Command.Speed)
             sounds.Play(Cue.Confirm);
         switch (command)
         {
@@ -123,16 +122,6 @@ public sealed partial class GameWindow
             case Command.Menu: ReturnToMenu(); break;
             case Command.Pause: Pause(); break;
             case Command.Again: Restart(); break;
-            case Command.Host: SetJoin(false); break;
-            case Command.Join: SetJoin(true); break;
-            case Command.Ip:
-                if (joining) field = 0;
-                else addressIndex = (addressIndex + 1) % addresses.Length;
-                break;
-            case Command.Code: field = 2; break;
-            case Command.Port: field = 1; break;
-            case Command.Connect: ConnectRoom(); break;
-            case Command.Ready: room?.Confirm(); break;
             case Command.Speed: speed = speed == 4 ? 1 : speed * 2; break;
             default: StartGame((GameMode)command); break;
         }
@@ -157,7 +146,6 @@ public sealed partial class GameWindow
         long now = clock.ElapsedMilliseconds;
         if (viewWidth == 1280) Petals(g,now);
         if (menu) DrawMenu(g,now);
-        else if (InLobby) DrawLobby(g);
         else DrawGame(g,now);
         DrawAudio(g);
         SmallButton(g, Command.Full, viewWidth-84, 24, 48, FormBorderStyle == FormBorderStyle.None ? "缩" : "全");
@@ -182,7 +170,7 @@ public sealed partial class GameWindow
         }
     }
 
-    // 绘制主标题和五种模式入口，按钮区域同时用于鼠标检测。
+    // 绘制主标题和四种模式入口，按钮区域同时用于鼠标检测。
     private void DrawMenu(Graphics g, long now)
     {
         // 用分层字形与高光形成有厚度的标题，分辨率变化时边缘仍然清晰。
@@ -216,10 +204,10 @@ public sealed partial class GameWindow
         {
             bool selected = selection == i;
             // 保持按钮位置固定，避免悬停时边缘反复进出命中区。
-            int x = 88, y=221+i*78;
+            int x = 88, y=236+i*94;
             var rect = new Rectangle(x,y,413,67);
             Register(g,(Command)i,rect);
-            Color accent = new[] { Peach, Aqua, Pink, Hex(0xc3a3ff), Hex(0x86d6ff) }[i];
+            Color accent = new[] { Peach, Aqua, Pink, Hex(0xc3a3ff) }[i];
             var face = selected ? accent : Hex(0x2d204e);
             var text = selected ? Ink : Cream;
             Panel(g,rect,face,selected ? Cream : Hex(0x705285),6);
@@ -264,8 +252,6 @@ public sealed partial class GameWindow
                   "....####....","..######.#..",".###....###.","..##....##..","##........##"],
             2 => [".....##.....",".....##.....","..########..",".##########.","##........##",
                   "##..#..#..##","##........##",".##########.","...######...","...##..##..."],
-            4 => ["...######...","...#....#...","...######...",".....##.....",".....##.....",
-                  "..########..","..#......#..","#####..#####","#...#..#...#","#####..#####"],
             _ => ["............","....####....","..########..",".###....###.","###..##..###",
                   "###..##..###",".###....###.","..########..","....####....","............"]
         };

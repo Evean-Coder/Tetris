@@ -2,7 +2,7 @@ namespace Tetris.Core;
 
 // 管理一局比赛中的玩家、暂停、攻击和胜负，所有模式复用同一套规则。
 
-public enum GameMode { Solo, Local, VersusAI, Spectate, Lan }
+public enum GameMode { Solo, Local, VersusAI, Spectate }
 
 public sealed class Match
 {
@@ -29,15 +29,6 @@ public sealed class Match
         var first = left?.Copy() ?? GameState.New(seed);
         boards = mode != GameMode.Solo
             ? [first, right?.Copy() ?? GameState.New(seed)] : [first];
-    }
-
-    // 加入方总在左边看自己的棋盘。只有房主可以推进这局游戏。
-    public static Match Mirror(BoardFrame host, BoardFrame guest)
-    {
-        var view = new Match(GameMode.Lan, 1, guest.Restore(), host.Restore());
-        view.sent[0] = guest.Sent;
-        view.sent[1] = host.Sent;
-        return view;
     }
 
     // 同步切换所有棋盘，避免同屏比赛中只有一方暂停。

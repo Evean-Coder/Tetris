@@ -20,7 +20,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     private readonly BackgroundMusic music = new();
     private readonly Bitmap sunset = Sunset.Paint();
     private LocalSession localSession = new(new Match(GameMode.Solo, 1), 0);
-    private Match match => room?.Game ?? localSession.Game;
+    private Match match => localSession.Game;
     private bool menu = true, closing, closeRequested;
     private int selection = -1, speed = 1;
     private long lastFrame;
@@ -28,7 +28,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
     private FormWindowState previousState;
 
     private static readonly Keys[] RepeatKeys = [Keys.A, Keys.D, Keys.S, Keys.Left, Keys.Right, Keys.Down];
-    private static readonly string[] Titles = ["单人挑战", "双人对战", "人机对战", "AI 观战", "局域网对战"];
+    private static readonly string[] Titles = ["单人挑战", "双人对战", "人机对战", "AI 观战"];
 
     public GameWindow(IScoreStore store)
     {
@@ -55,13 +55,13 @@ public sealed partial class GameWindow : Form, IMessageFilter
         timer.Start();
     }
 
-    // 清除长按状态。离线自动暂停，联机交由双方的暂停操作控制。
+    // 清除长按状态。窗口失焦自动暂停。
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
         audioOpen = false;
         held.Clear();
-        if (!menu && !Online && !match.IsPaused && !match.IsOver)
+        if (!menu && !match.IsPaused && !match.IsOver)
             Pause();
     }
 
@@ -85,14 +85,12 @@ public sealed partial class GameWindow : Form, IMessageFilter
         }
     }
 
-    // 取消旧搜索与联机房间，建立新状态，清空输入和上局视觉特效。
+    // 取消旧搜索，建立新状态，清空输入和上局视觉特效。
     private void StartGame(GameMode mode)
     {
         localSession.Dispose();
-        CloseRoom();
         localSession = new LocalSession(new Match(mode, Random.Shared.Next()), clock.ElapsedMilliseconds);
         localSession.Played += OnPlayed;
-        if (mode == GameMode.Lan) OpenLan();
 
         menu = false;
         speed = 1;
@@ -102,26 +100,21 @@ public sealed partial class GameWindow : Form, IMessageFilter
         sounds.Play(Cue.Start);
     }
 
-    // 关闭联机与 AI 任务后返回菜单，防止后台继续推进旧对局。
+    // 关闭AI 任务后返回菜单，防止后台继续推进旧对局。
     private void ReturnToMenu()
     {
         localSession.CancelSearch();
-        CloseRoom();
         menu = true;
         ResetInput();
         sounds.Play(Cue.Confirm);
     }
 
-    // 离线直接暂停，联机通过房主同步处理，随后释放所有长按键。
+    // 切换暂停状态，随后释放所有长按键。
     private void Pause()
     {
         if (menu || match.IsOver || closeRequested) return;
-        if (Online) room?.Pause(clock.ElapsedMilliseconds);
-        else
-        {
-            match.TogglePause();
-            sounds.Play(match.IsPaused ? Cue.Pause : Cue.Resume);
-        }
+        match.TogglePause();
+        sounds.Play(match.IsPaused ? Cue.Pause : Cue.Resume);
         ResetInput();
     }
 
@@ -133,32 +126,26 @@ public sealed partial class GameWindow : Form, IMessageFilter
         selection = -1;
         hover = null;
         Cursor = Cursors.Default;
-        if (!Online) localSession.ResetClock(clock.ElapsedMilliseconds);
+        localSession.ResetClock(clock.ElapsedMilliseconds);
         Invalidate();
     }
 
-    // 统一接收游戏按键并过滤系统自动连发，房间输入与对局操作分开处理。
+    // 统一接收游戏按键并过滤系统自动连发。
     public bool PreFilterMessage(ref Message message)
     {
         if (!ContainsFocus || closeRequested || message.Msg is not (0x100 or 0x101)) return false;
         var key = (Keys)message.WParam.ToInt32();
         if (message.Msg == 0x101) return held.Remove(key);
         if ((ModifierKeys & (Keys.Control | Keys.Alt)) != 0) return false;
-        // Esc 优先收起声音菜单，避免退出首页或离开房间。
+        // Esc 优先收起声音菜单，避免退出首页。
         if (audioOpen && key == Keys.Escape)
         {
             Run(Command.Audio);
             return true;
         }
-        if (InLobby && key is not (Keys.F2 or Keys.F3 or Keys.F11))
-        {
-            if (((long)message.LParam & (1L << 30)) == 0 || key == Keys.Back) LobbyKey(key);
-            Invalidate();
-            return true;
-        }
         if (key is not (Keys.A or Keys.D or Keys.W or Keys.S or Keys.Space or Keys.Enter or
             Keys.Up or Keys.Left or Keys.Right or Keys.Down or Keys.P or Keys.R or Keys.M or
-            Keys.Escape or Keys.F11 or Keys.F2 or Keys.F3 or Keys.Tab or Keys.D1 or Keys.D2 or Keys.D3 or Keys.D4 or Keys.D5))
+            Keys.Escape or Keys.F11 or Keys.F2 or Keys.F3 or Keys.Tab or Keys.D1 or Keys.D2 or Keys.D3 or Keys.D4))
             return false;
 
         // 忽略系统产生的自动重复，旋转、暂停和硬降每次按下只生效一次。
@@ -178,7 +165,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 sounds.Play(Cue.Select);
             }
             else if (selection >= 0 && key is (Keys.Enter or Keys.Space)) StartGame((GameMode)selection);
-            else if (key is >= Keys.D1 and <= Keys.D5) StartGame((GameMode)(key - Keys.D1));
+            else if (key is >= Keys.D1 and <= Keys.D4) StartGame((GameMode)(key - Keys.D1));
             else if (key == Keys.Escape) Close();
         }
         else if (key == Keys.M) ReturnToMenu();
@@ -193,14 +180,9 @@ public sealed partial class GameWindow : Form, IMessageFilter
         return true;
     }
 
-    // 离线重新开局，联机结算时提交再战准备，等待对手确认。
-    private void Restart()
-    {
-        if (Online) room?.Confirm();
-        else StartGame(match.Mode);
-    }
+    private void Restart() => StartGame(match.Mode);
 
-    // 将两套键位映射到玩家动作，联机模式只上传本机玩家的输入。
+    // 将两套键位映射到各自的玩家动作。
     private void HandleMove(Keys key, bool repeating = false)
     {
         bool local = match.Mode == GameMode.Local;
@@ -216,25 +198,17 @@ public sealed partial class GameWindow : Form, IMessageFilter
             _ => null
         };
         if (!move.HasValue) return;
-        if (Online)
-        {
-            // 联机按本机输入即时反馈，落地和消行则等待房主的棋盘快照。
-            room?.Play(move.Value, clock.ElapsedMilliseconds);
-            sounds.Movement(move.Value, repeating);
-            if (move == ActionKey.Drop) pendingHardDrop = true;
-        }
-        else if (!localSession.Input(side, move.Value, clock.ElapsedMilliseconds, repeating) && !repeating)
+        if (!localSession.Input(side, move.Value, clock.ElapsedMilliseconds, repeating) && !repeating)
             sounds.Play(Cue.Blocked);
     }
 
-    // 周期检查存档、网络、长按和重力。按截止时刻执行，避免每帧速度不同。
+    // 周期检查存档、长按和重力。按截止时刻执行，避免每帧速度不同。
     private void Tick()
     {
         long now = clock.ElapsedMilliseconds;
-        music.SetVolume(menu || InLobby ? .32f : match.IsPaused ? .08f : .22f);
+        music.SetVolume(menu ? .32f : match.IsPaused ? .08f : .22f);
         records.Tick(now);
-        if (Online) TickLan(now);
-        if (!menu && !InLobby && !match.IsPaused && !match.IsOver)
+        if (!menu && !match.IsPaused && !match.IsOver)
         {
             foreach (var key in RepeatKeys)
             {
@@ -245,7 +219,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
                 HandleMove(key, repeating: true);
             }
 
-            if (!Online) localSession.Tick(now, speed);
+            localSession.Tick(now, speed);
         }
         // 风景只需低频刷新，按键与消行会额外请求立即重绘。
         if (now - lastFrame >= 40 && WindowState != FormWindowState.Minimized)
@@ -276,14 +250,14 @@ public sealed partial class GameWindow : Form, IMessageFilter
         Invalidate();
     }
 
-    // 本地动作与联机快照共用消行反馈和成绩入口，远端玩家不写本机存档。
+    // 处理消行反馈和对应席位的成绩。
     private void ShowClear(int side, int previous, bool attacked, long now)
     {
         var board = match[side];
         justCleared[side] = board.Lines - previous;
         flashUntil[side] = now + 720;
         sounds.Clear(previous, board.Lines, attacked);
-        if (!Online || side == 0) records.Record(match.Mode, side, board.Score, now);
+        records.Record(match.Mode, side, board.Score, now);
     }
 
     // 首次关窗先等待必要保存，再发起真正关闭，避免中途退出破坏存档。
@@ -294,19 +268,17 @@ public sealed partial class GameWindow : Form, IMessageFilter
         if (closeRequested) return;
         closeRequested = true;
         timer.Stop();
-        CloseRoom();
         localSession.CancelSearch();
         await records.FlushAsync();
         closing = true;
         BeginInvoke(Close);
     }
 
-    // 释放定时器、输入过滤器、搜索、网络、位图和音效资源。
+    // 释放定时器、输入过滤器、搜索、位图和音效资源。
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            CloseRoom();
             timer.Dispose();
             Application.RemoveMessageFilter(this);
             localSession.Dispose();
