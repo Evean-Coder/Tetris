@@ -2,9 +2,13 @@
 
 使用 C#、.NET 10 和 Windows Forms 开发的像素风俄罗斯方块。棋盘为 **12 列 × 16 行**，支持同屏双人、人机对战和双 AI 观战。
 
+## 环境要求
+
+在 Windows 上安装 [.NET 10 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。使用下方命令克隆仓库还需要 Git。
+
 ## 快速开始
 
-在 Windows 上安装 [.NET 10 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 和 Git，打开 PowerShell 执行以下命令。
+在 PowerShell 中执行以下命令。
 
 ```powershell
 git clone https://github.com/Evean-Coder/Tetris.git
@@ -12,7 +16,7 @@ cd Tetris
 dotnet run --project Tetris.App -c Release
 ```
 
-使用 VS Code 时，打开包含 `Directory.Build.props` 的仓库根目录，安装 Microsoft C# 扩展，在集成终端执行最后一条命令即可。首次启动会自动还原依赖并编译。
+首次启动会自动还原依赖并编译。
 
 ## 选择模式
 
