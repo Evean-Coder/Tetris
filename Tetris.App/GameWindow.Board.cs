@@ -44,13 +44,7 @@ public sealed partial class GameWindow
             Panel(g,new Rectangle(608,319,64,55),Ink,Peach);
             Label(g,"VS",640,344,32,Peach,true,true,true);
         }
-        else if (wide)
-        {
-            DrawBoard(g,0,460,Aqua,now);
-            DrawStats(g,0,181,237,Aqua);
-            DrawGuide(g);
-        }
-        else DrawPairRow(0,0,Aqua);
+        else DrawSolo(g,now);
 
         if (match.Count == 2 && !watch && records.Warning is null)
             Label(g, "一次消除 2 / 3 / 4 行，给对方增加 1 / 2 / 3 行垃圾",
@@ -114,7 +108,7 @@ public sealed partial class GameWindow
         var state = match[side];
         bool hit = now < hitUntil[side];
         var color = hit ? Hex(0xff506e) : accent;
-        Label(g,SideName(side),x+180,96,22,color,true);
+        if (match.Count == 2) Label(g,SideName(side),x+180,96,22,color,true);
         Panel(g,new Rectangle(x-8,BoardTop-8,376,496),Hex(0x171330),color,7);
         for(int row=0;row<Board.Height;row++)
             for(int col=0;col<Board.Width;col++)
@@ -166,8 +160,7 @@ public sealed partial class GameWindow
                 : "← → 移动   ↑ 旋转   ↓ 软降   Enter 硬降";
             Label(g,keys,x+180,646,17,Cream,true);
         }
-        else
-            Label(g,"每消除 10 行提升一级",viewWidth/2,651,18,Cream);
+
     }
 
     // 展示下一块、十六进制成绩、等级、消行数和本级进度。
@@ -194,9 +187,11 @@ public sealed partial class GameWindow
         Row("等级",game.Level,450);
         Row("消行",game.Lines,493);
         Row(match.Count==2 ? "送出" : "落块",match.Count==2 ? match.Sent(side) : game.PiecesLocked,536);
+        if (match.Count == 1)
+            Label(g,$"再消 {10-game.Lines%10} 行升级",cx,581,15,Lilac);
         int span=(width-38)/10;
         for(int k=0;k<10;k++)
-            Fill(g,cx-span*5+k*span,575,span-3,9,k<game.Lines%10 ? accent : Frame);
+            Fill(g,cx-span*5+k*span,match.Count == 1 ? 555 : 575,span-3,9,k<game.Lines%10 ? accent : Frame);
 
         void Row(string title,int number,int y)
         {
@@ -205,21 +200,23 @@ public sealed partial class GameWindow
         }
     }
 
-    // 单人布局的操作提示，快捷键与输入处理保持对应。
-    private void DrawGuide(Graphics g)
+    // 单人模式以棋盘和信息栏为一个整体居中。只变换游戏区，工具栏和弹窗保持原尺寸。
+    private void DrawSolo(Graphics g, long now)
     {
-        Panel(g,new Rectangle(862,118,237,496),Slate,Frame);
-        Label(g,"操作指南",980,162,22,Peach,true);
-        (string Key,string Name)[] guide =
-            [("← →","左右移动"),("↑","旋转"),("↓","软降"),("空格","硬降"),("P","暂停继续"),("R","重新开始")];
-        for(int i=0;i<guide.Length;i++)
-        {
-            int y=221+i*58;
-            Panel(g,new Rectangle(888,y-18,67,37),Hex(0x3a2c5e),Frame);
-            Label(g,guide[i].Key,921,y,17,Cream,true);
-            Label(g,guide[i].Name,979,y,17,Lilac,false,false);
-        }
-        Label(g,"M 打开菜单",980,574,16,Aqua);
+        const int boardWidth = Board.Width * CellSize + 16;
+        bool wide = viewWidth == 1280;
+        int gap = wide ? 28 : 16;
+        int statsWidth = wide ? 240 : 208;
+        int width = boardWidth + gap + statsWidth;
+        float scale = wide ? (records.Warning == null ? 1.15f : 1.13f) : 1f;
+        float top = wide ? 96 : 128;
+        var saved = g.Save();
+        g.TranslateTransform((viewWidth - width * scale) / 2, top);
+        g.ScaleTransform(scale, scale);
+        g.TranslateTransform(0, -(BoardTop - 8));
+        DrawBoard(g, 0, 8, Aqua, now);
+        DrawStats(g, 0, boardWidth + gap, statsWidth, Aqua);
+        g.Restore(saved);
     }
 
     // 在统一的虚拟坐标中绘制弹窗，横屏和竖屏共用按钮命中区域。
