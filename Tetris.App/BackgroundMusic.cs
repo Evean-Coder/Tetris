@@ -4,14 +4,16 @@ using System.Runtime.InteropServices;
 
 namespace Tetris.App;
 
-// 使用独立 waveOut 设备播放 BGM。独立混音的短音效不会覆盖这条音乐流。
+/// <summary>持有循环音乐流及其非托管缓冲区。关闭窗口时需释放设备，短音效的开关独立管理。</summary>
 internal sealed class BackgroundMusic : IDisposable
 {
     private const string Resource = "Tetris.App.Assets.Korobeiniki.wav";
     private IntPtr device, samples, header;
     private bool prepared, disposed;
     private float volume = .32f;
+    /// <summary>音乐播放开关，设备可用性由 Available 单独表示。</summary>
     public bool Enabled { get; private set; } = true;
+    /// <summary>指示音轨和播放设备是否仍可使用。</summary>
     public bool Available { get; private set; } = true;
 
     // UI 线程首次显示窗口时调用。音轨嵌入程序集，移动发布目录也不会丢失音乐。
@@ -49,7 +51,7 @@ internal sealed class BackgroundMusic : IDisposable
         }
     }
 
-    // 暂停设备保持播放位置，重新开启从原位置继续，不切换系统音量或系统静音。
+    /// <summary>暂停或恢复音乐设备，保留当前播放位置，不改变系统音量。</summary>
     public void Toggle()
     {
         if (disposed || !Available) return;

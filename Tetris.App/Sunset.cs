@@ -7,7 +7,7 @@ namespace Tetris.App;
 // 以半分辨率逐层画出海湾。静态景物只生成一次，窗口缩放时使用最近邻采样。
 internal static class Sunset
 {
-    // 由远到近绘制天空、港口、水面和前景，固定种子让场景保持一致。
+    /// <summary>使用固定随机种子生成静态海湾背景。调用方持有返回的位图并负责释放，动态元素由窗口逐帧叠加。</summary>
     public static Bitmap Paint()
     {
         var scene = new Bitmap(640, 360);

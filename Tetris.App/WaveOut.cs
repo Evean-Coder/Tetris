@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Tetris.App;
 
-// 背景音乐和短音效各自打开设备，共享 Windows PCM 格式与驱动接口。
+/// <summary>声明 Windows PCM 输出接口。结构体字段顺序与对齐须与原生接口一致，驱动归还缓冲区前不得释放其内存。</summary>
 internal static class WaveOut
 {
     [StructLayout(LayoutKind.Sequential, Pack = 2)]

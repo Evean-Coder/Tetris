@@ -1,19 +1,25 @@
 namespace Tetris.Core;
 
-// 保存固定格子的棋盘。活动方块由 GameState 单独管理，避免移动时反复擦写数组。
-
+/// <summary>保存已固定的格子。活动块由 <see cref="GameState.Active"/> 单独持有，避免碰撞检测命中自身。</summary>
 public sealed class Board
 {
+    /// <summary>每行格数。有效横坐标从零到宽度减一。</summary>
     public const int Width = 12;
+    /// <summary>棋盘行数。纵坐标由上向下递增。</summary>
     public const int Height = 16;
     private readonly Shape?[,] cells;
 
+    /// <summary>创建所有格子均为空的棋盘。</summary>
     public Board() : this(new Shape?[Height, Width]) { }
     private Board(Shape?[,] cells) => this.cells = cells;
 
+    /// <summary>按列、行读取固定格，空格返回 <c>null</c>。</summary>
+    /// <exception cref="IndexOutOfRangeException">坐标超出棋盘范围。</exception>
     public Shape? this[int x, int y] => cells[y, x];
 
-    // 指定预置格子可复现测试场景，外部数组不会和棋盘共享。
+    /// <summary>按给定坐标构建独立棋盘，重复坐标以最后写入的形状为准。</summary>
+    /// <param name="occupied">仅包含固定格，坐标原点位于左上角。</param>
+    /// <exception cref="IndexOutOfRangeException">任一坐标超出棋盘范围。</exception>
     public static Board FromCells(IEnumerable<(Cell Position, Shape Shape)> occupied)
     {
         var board = new Board();
@@ -22,10 +28,12 @@ public sealed class Board
         return board;
     }
 
-    // 克隆格子数组，使模拟棋盘的修改不会传回原棋盘。
+    /// <summary>复制格子数组。元素是可空枚举，复制后两张棋盘可独立写入。</summary>
     public Board Copy() => new((Shape?[,])cells.Clone());
 
-    // 顶部有固定格时判定顶出，否则上移一行并在底部留下指定列的缺口。
+    /// <summary>将固定格整体上移，在底行指定列留空。</summary>
+    /// <param name="gap">缺口列，由对局层保证在棋盘内。</param>
+    /// <returns>顶行已有固定格时返回 false，棋盘保持原样。</returns>
     internal bool RaiseGarbage(int gap)
     {
         // 先检查会被挤出棋盘的格子，再从上往下搬行，避免覆盖尚未读取的内容。
@@ -41,7 +49,9 @@ public sealed class Board
         return true;
     }
 
-    // 同时检查四个格子的边界与占用情况，是移动、旋转和出生判定的共同入口。
+    /// <summary>只检查占用和边界，不写入棋盘。</summary>
+    /// <param name="piece">由可下落形状构成的候选姿态。</param>
+    /// <returns>四个格子都在界内且为空时返回 true。</returns>
     public bool CanPlace(Piece piece)
     {
         for (int i = 0; i < 4; i++)
@@ -53,7 +63,8 @@ public sealed class Board
         return true;
     }
 
-    // 固定方块后压缩非满行，返回本次消行数，供计分和攻击逻辑使用。
+    /// <summary>写入已通过碰撞检测的方块，并由底向上压缩非满行。</summary>
+    /// <returns>本次消除的行数，供计分和攻击结算共用。</returns>
     internal int PlaceAndClear(Piece piece)
     {
         for (int i = 0; i < 4; i++)

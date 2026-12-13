@@ -1,15 +1,17 @@
 namespace Tetris.Core;
 
-// 每种对战模式各有一对不可变记录，保存快照时不会与当前游戏共享可变数组。
+/// <summary>同一模式左右席位的最高分，随席位保存，不跟随玩家身份。</summary>
 public readonly record struct ScorePair(long Left, long Right)
 {
+    /// <summary>分别取左右席位的较大值，避免一侧的更新覆盖另一侧。</summary>
     public ScorePair Merge(ScorePair other) => new(Math.Max(Left, other.Left), Math.Max(Right, other.Right));
 }
 
+/// <summary>不可变成绩快照。Manual 和 Auto 为汇总记录，各棋盘按模式与席位查询。</summary>
 public readonly record struct HighScores(long Manual, long Auto, long Solo = 0,
     ScorePair Local = default, ScorePair VersusAI = default, ScorePair Spectate = default)
 {
-    // Manual 和 Auto 仅用于保留旧版汇总，棋盘只读取对应模式和席位。
+    /// <summary>读取指定模式和席位的纪录，未知组合返回零。</summary>
     public long Best(GameMode mode, int side) => (mode, side) switch
     {
         (GameMode.Solo, 0) => Solo,
@@ -22,7 +24,8 @@ public readonly record struct HighScores(long Manual, long Auto, long Solo = 0,
         _ => 0
     };
 
-    // 双人按左右席位区分，交换座位不会交换历史记录。
+    /// <summary>只接受刷新纪录的分数，并同步更新对应的真人或电脑汇总值。</summary>
+    /// <returns>无有效更新时返回原值。</returns>
     public HighScores Record(GameMode mode, int side, long score)
     {
         if (score <= Best(mode, side) || side is not (0 or 1)) return this;
@@ -41,6 +44,7 @@ public readonly record struct HighScores(long Manual, long Auto, long Solo = 0,
             : result with { Manual = Math.Max(Manual, score) };
     }
 
+    /// <summary>逐项取最大值，使较早完成的存档快照不会降低已有纪录。</summary>
     public HighScores Merge(HighScores other) => new(Math.Max(Manual, other.Manual), Math.Max(Auto, other.Auto),
         Math.Max(Solo, other.Solo), Local.Merge(other.Local),
         VersusAI.Merge(other.VersusAI), Spectate.Merge(other.Spectate));

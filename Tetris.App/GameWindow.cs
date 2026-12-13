@@ -5,8 +5,7 @@ using ActionKey = Tetris.Core.Move;
 
 namespace Tetris.App;
 
-// 主窗口的生命周期、输入和游戏循环。partial 将同一个类的不同职责分到多个文件。
-
+/// <summary>管理 WinForms 窗口、输入和帧更新。可变游戏状态由界面线程持有，绘制与命令处理分文件实现。</summary>
 public sealed partial class GameWindow : Form, IMessageFilter
 {
     private readonly ScoreTracker records;
@@ -31,6 +30,8 @@ public sealed partial class GameWindow : Form, IMessageFilter
     private static readonly Keys[] RepeatKeys = [Keys.A, Keys.D, Keys.S, Keys.Left, Keys.Right, Keys.Down];
     private static readonly string[] Titles = ["单人挑战", "双人对战", "人机对战", "AI 观战"];
 
+    /// <summary>初始化窗口并加载本地成绩。</summary>
+    /// <param name="store">高分读写服务，构造时同步读取，保存时由后台任务调用。</param>
     public GameWindow(IScoreStore store)
     {
         records = new ScoreTracker(store);
@@ -47,7 +48,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
         timer.Tick += (_, _) => Tick();
     }
 
-    // 窗口显示后注册按键过滤器并启动定时器，避免构造阶段提前推进游戏。
+    /// <summary>窗口显示后注册按键过滤器并启动定时器，避免构造阶段提前推进游戏。</summary>
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
@@ -56,7 +57,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
         timer.Start();
     }
 
-    // 清除长按状态。窗口失焦自动暂停。
+    /// <summary>清除长按状态。窗口失焦自动暂停。</summary>
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
@@ -133,7 +134,9 @@ public sealed partial class GameWindow : Form, IMessageFilter
         Invalidate();
     }
 
-    // 统一接收游戏按键并过滤系统自动连发。
+    /// <summary>过滤键盘消息，按住时的重复动作由游戏时钟控制。</summary>
+    /// <param name="message">Windows 消息，键盘消息中的按键码用于查找操作。</param>
+    /// <returns>返回 true 表示消息已消费，否则交回窗口继续分派。</returns>
     public bool PreFilterMessage(ref Message message)
     {
         if (!ContainsFocus || closeRequested || message.Msg is not (0x100 or 0x101)) return false;
@@ -213,7 +216,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
             sounds.Play(Cue.Blocked);
     }
 
-    // 周期检查存档、长按和重力。按截止时刻执行，避免每帧速度不同。
+    /// <summary>使用实际经过的毫秒数调度输入与对局，定时器间隔不作为物理下落步长。</summary>
     private void Tick()
     {
         long now = clock.ElapsedMilliseconds;
@@ -271,7 +274,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
         records.Record(match.Mode, side, board.Score, now);
     }
 
-    // 首次关窗先等待必要保存，再发起真正关闭，避免中途退出破坏存档。
+    /// <summary>首次关窗先等待必要保存，再发起真正关闭，避免中途退出破坏存档。</summary>
     protected override async void OnFormClosing(FormClosingEventArgs e)
     {
         if (closing) { base.OnFormClosing(e); return; }
@@ -285,7 +288,7 @@ public sealed partial class GameWindow : Form, IMessageFilter
         BeginInvoke(Close);
     }
 
-    // 释放定时器、输入过滤器、搜索、位图和音效资源。
+    /// <summary>释放定时器、输入过滤器、搜索、位图和音效资源。</summary>
     protected override void Dispose(bool disposing)
     {
         if (disposing)

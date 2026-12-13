@@ -4,13 +4,14 @@ using System.Xml.Linq;
 
 namespace Tetris.Runtime;
 
-// 读取和保存本地 XML 高分，文件异常通过返回提示交给界面展示。
-
+/// <summary>基于 XML 的本地高分存储。文件操作为同步调用，可恢复的读写错误通过 Warning 返回。</summary>
+/// <param name="path">目标文件路径，构造时解析为绝对路径。</param>
 public sealed class ScoreStore(string path) : IScoreStore
 {
+    /// <summary>当前实例实际使用的存档绝对路径。</summary>
     public string FilePath { get; } = Path.GetFullPath(path);
 
-    // 优先使用测试用环境变量路径，否则将成绩存到当前用户的本地应用目录。
+    /// <summary>优先读取 TETRIS_SCORE_PATH，未设置时使用当前用户的本地应用数据目录。</summary>
     public static ScoreStore OpenDefault()
     {
         string? overridePath = Environment.GetEnvironmentVariable("TETRIS_SCORE_PATH");
@@ -19,7 +20,7 @@ public sealed class ScoreStore(string path) : IScoreStore
             ? Path.Combine(root, "CSharpTetris", "highscore.xml") : overridePath);
     }
 
-    // 缺失存档按零分开始，损坏或无法读取时返回提示，允许继续游戏。
+    /// <summary>读取各模式纪录。文件缺失视为首次启动，格式损坏或无法访问时返回默认成绩和提示。</summary>
     public (HighScores Scores, string? Warning) Load()
     {
         try
@@ -40,7 +41,9 @@ public sealed class ScoreStore(string path) : IScoreStore
         }
     }
 
-    // 先写完整临时文件再替换存档，发生异常时返回内存成绩与错误提示。
+    /// <summary>在独占锁内合并磁盘纪录，写完同目录临时文件后再替换目标。</summary>
+    /// <param name="scores">调用方提交的不可变快照。</param>
+    /// <returns>返回可保留的成绩及可选警告。有警告时不能假定本次数据已写入磁盘。</returns>
     public (HighScores Scores, string? Warning) Save(HighScores scores)
     {
         string directory = Path.GetDirectoryName(FilePath)!;

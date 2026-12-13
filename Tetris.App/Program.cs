@@ -2,8 +2,7 @@ using Tetris.Runtime;
 
 namespace Tetris.App;
 
-// Windows Forms 程序入口，初始化桌面环境和高分存储后启动主窗口。
-
+/// <summary>在桌面主线程创建存储服务并启动消息循环，窗口通过接口接收存储实现。</summary>
 internal static class Program
 {
     [STAThread]

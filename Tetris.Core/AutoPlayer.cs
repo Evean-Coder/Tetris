@@ -1,13 +1,17 @@
 namespace Tetris.Core;
 
-// 传统算法自动玩家。先搜索可达落点，再比较当前棋盘和下一块的放置效果。
-
+/// <summary>以可达动作路径为约束，结合当前落点和下一块的局面评价规划操作。</summary>
 public static class AutoPlayer
 {
     private static readonly Move[] Steps = [Move.Left, Move.Right, Move.Rotate, Move.Down];
     private const int PreviewCandidates = 6;
 
-    // 返回从当前状态到最终硬降的合法动作序列，调用方应传入状态副本。
+    /// <summary>为当前活动块规划一次落地。只对首轮排名靠前的落点继续搜索下一块。</summary>
+    /// <param name="state">搜索期间保持不变的状态快照。</param>
+    /// <param name="cancellation">在遍历搜索节点时检查的取消令牌。</param>
+    /// <param name="aggressive">是否启用进攻策略的额外奖励。</param>
+    /// <returns>已结束时返回空数组，否则计划以硬降结束。</returns>
+    /// <exception cref="OperationCanceledException">搜索过程中检测到取消请求。</exception>
     public static Move[] Plan(GameState state, CancellationToken cancellation = default, bool aggressive = false)
     {
         if (state.IsOver)

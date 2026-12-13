@@ -152,7 +152,7 @@ public sealed partial class GameWindow
         }
     }
 
-    // 展示下一块、十六进制成绩、等级、消行数和本级进度。
+    /// <summary>按模式和席位读取最高分。预览使用局部格子坐标，绘制时不消耗随机袋。</summary>
     private void DrawStats(Graphics g,int side,int x,int width,Color accent)
     {
         var game=match[side];

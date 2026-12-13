@@ -1,7 +1,6 @@
 namespace Tetris.Core;
 
-// 使用七袋出块，每袋包含七种方块。显式保存随机数状态，便于深复制。
-
+/// <summary>每轮将七种形状各发一次。随机状态、袋内顺序和读取位置共同决定后续序列。</summary>
 internal sealed class PieceBag
 {
     private uint random;
@@ -9,15 +8,16 @@ internal sealed class PieceBag
     private Shape[] bag = [Shape.I, Shape.O, Shape.T, Shape.S, Shape.Z, Shape.J, Shape.L];
     private int index = 7;
 
+    /// <summary>以给定种子初始化序列，零种子映射为固定的非零状态。</summary>
     public PieceBag(int seed) => random = seed == 0 ? 0x9E3779B9u : unchecked((uint)seed);
 
-    // 同时复制洗牌顺序、取出位置和随机状态，确保副本之后的出块序列一致。
+    /// <summary>复制尚未发出的形状及随机状态，使下一轮洗牌也可复现。</summary>
     public PieceBag Copy()
     {
         return new PieceBag(1) { random = random, bag = (Shape[])bag.Clone(), index = index };
     }
 
-    // 当前袋耗尽后用 Fisher–Yates 洗牌，再按顺序取出一块。
+    /// <summary>取出下一块，仅在当前袋耗尽时重新洗牌。</summary>
     public Shape Take()
     {
         if (index == bag.Length)

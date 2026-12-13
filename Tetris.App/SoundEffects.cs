@@ -4,13 +4,14 @@ using Tetris.Core;
 
 namespace Tetris.App;
 
+/// <summary>短音效事件标识，用于从内嵌资源中选择对应的采样片段。</summary>
 internal enum Cue
 {
     Select, Confirm, Start, Shift, Rotate, SoftDrop, HardDrop, Land, CpuLand, Blocked,
     Single, Double, Triple, Four, Attack, LevelUp, Pause, Resume, End
 }
 
-// 界面只提交事件。音频线程把不同事件叠在同一条 PCM 流中，不打断仍在衰减的声音。
+/// <summary>接收游戏事件并由音频线程混合短音效，背景音乐使用独立的输出设备句柄。</summary>
 internal sealed class SoundEffects : IDisposable
 {
     private sealed class Voice(short[] samples, int delay)
@@ -51,6 +52,10 @@ internal sealed class SoundEffects : IDisposable
         }, repeating);
     }
 
+    /// <summary>按本次消行数安排音效，跨越等级阈值时追加升级提示。</summary>
+    /// <param name="before">操作前累计行数。</param>
+    /// <param name="after">操作后累计行数，须大于操作前的值。</param>
+    /// <param name="attack">本次是否发出垃圾行。</param>
     public void Clear(int before, int after, bool attack)
     {
         // 留出冲击音的起音时间，再依次引入旋律、攻击低鼓和升级和弦。
@@ -63,6 +68,10 @@ internal sealed class SoundEffects : IDisposable
         if (after / 10 > before / 10) Play(Cue.LevelUp, delayMs: 255);
     }
 
+    /// <summary>提交一次短音效，电脑落地声单独限频。</summary>
+    /// <param name="cue">音效事件。</param>
+    /// <param name="repeating">连按时使用衰减样本。</param>
+    /// <param name="delayMs">从混音开始到该声部起音的延迟毫秒数。</param>
     public void Play(Cue cue, bool repeating = false, int delayMs = 0)
     {
         if (!Enabled) return;

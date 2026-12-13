@@ -2,14 +2,19 @@ using Tetris.Core;
 
 namespace Tetris.Runtime;
 
-// 一方的 AI 规划器。搜索只读取棋盘副本，计划的消费和取消均在游戏循环中完成。
+/// <summary>维护单个电脑席位的搜索任务与动作队列。只有快照交给工作线程，队列由游戏线程消费。</summary>
 internal sealed class AiTurn
 {
     private readonly Queue<Move> moves = new();
     private Task<Move[]>? search;
     private CancellationTokenSource? cancellation;
+    /// <summary>下一次允许取动作的毫秒时间戳，与对局调度器共用时钟。</summary>
     public long Due { get; set; }
 
+    /// <summary>优先消费已规划动作，否则启动或检查后台搜索。</summary>
+    /// <param name="state">当前席位状态，启动搜索时复制。</param>
+    /// <param name="aggressive">是否采用进攻策略。</param>
+    /// <returns>暂无可执行动作时返回 null，调用方应在后续更新中重试。</returns>
     public Move? Next(GameState state, bool aggressive)
     {
         if (moves.TryDequeue(out var next)) return next;
@@ -36,7 +41,7 @@ internal sealed class AiTurn
         return null;
     }
 
-    // 地形改变、换局或退出时，未完成的旧任务即使返回也不会被再次采用。
+    /// <summary>使旧路径失效。受击后固定格可能改变，原先可达的位置必须重新验证。</summary>
     public void Reset()
     {
         cancellation?.Cancel();

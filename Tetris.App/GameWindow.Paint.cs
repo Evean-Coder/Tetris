@@ -7,6 +7,7 @@ namespace Tetris.App;
 
 public sealed partial class GameWindow
 {
+    /// <summary>前四项按模式索引注册首页按钮。调整顺序时须同步核对 GameMode 和标题数组。</summary>
     private enum Command { Solo, Local, Cpu, Watch, Sound, Full, Menu, Home, Guide, Back, Pause, Again, Speed, Exit, Music, Audio }
 
     private static readonly Color Cream = Hex(0xfff6df);
@@ -45,7 +46,7 @@ public sealed partial class GameWindow
         g.ScaleTransform(scale,scale);
     }
 
-    // 按钮按实际绘制位置登记，嵌套平移或缩放后仍可准确点击。
+    /// <summary>将虚拟坐标中的按钮边界变换到客户区像素坐标，供鼠标命中检测使用。</summary>
     private void Register(Graphics g, Command command, Rectangle bounds)
     {
         PointF[] ends = [bounds.Location, new PointF(bounds.Right,bounds.Bottom)];
@@ -69,7 +70,7 @@ public sealed partial class GameWindow
         return null;
     }
 
-    // 更新按钮悬停效果，菜单上移动鼠标时同步切换当前选择。
+    /// <summary>更新按钮悬停效果，菜单上移动鼠标时同步切换当前选择。</summary>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -88,6 +89,7 @@ public sealed partial class GameWindow
         Invalidate();
     }
 
+    /// <summary>指针离开窗口时清理悬停反馈，避免按钮保持高亮。</summary>
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
@@ -97,7 +99,7 @@ public sealed partial class GameWindow
         Invalidate();
     }
 
-    // 只响应鼠标左键，并将按钮统一转换为游戏命令。
+    /// <summary>只响应鼠标左键，并将按钮统一转换为游戏命令。</summary>
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
@@ -138,7 +140,7 @@ public sealed partial class GameWindow
         Invalidate();
     }
 
-    // 先按窗口铺背景，再建立布局坐标，最后绘制菜单、棋盘和全局按钮。
+    /// <summary>先按窗口铺背景，再建立布局坐标，最后绘制菜单、棋盘和全局按钮。</summary>
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
