@@ -8,6 +8,7 @@ public sealed partial class GameWindow
 {
     private const int CellSize = 30;
     private const int BoardTop = 126;
+    private static readonly Color Muted = Hex(0xbfc6d2);
     private static readonly Color Slate = Hex(0x1d222d);
     private static readonly Color Frame = Hex(0x515967);
 
